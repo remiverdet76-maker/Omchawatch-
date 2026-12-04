@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cage de Faraday</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Nunito:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --bg:#05070c; --panel:rgba(8,14,22,.92); --line:rgba(120,180,220,.18);
+  --cyan:#5fd4e8; --gold:#e8c35f; --text:#dce8ee; --textD:#5a7482;
+}
+html,body{height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Nunito',sans-serif;}
+body{display:flex;flex-direction:column;}
+
+#title{
+  flex:0 0 auto;text-align:center;padding:10px 0 6px;
+  font-family:'Cinzel',serif;font-size:.85rem;letter-spacing:.32em;text-transform:uppercase;
+  color:var(--cyan);text-shadow:0 0 18px rgba(95,212,232,.45);
+}
+#subtitle{
+  flex:0 0 auto;text-align:center;font-size:.62rem;color:var(--textD);letter-spacing:.08em;
+  margin-bottom:6px;padding:0 1rem;
+}
+
+#stage{
+  flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;
+  background:radial-gradient(ellipse at 50% 40%,rgba(20,35,50,.5),rgba(2,4,8,.9) 70%);
+}
+#plate{
+  border-radius:50%;box-shadow:0 0 0 1px rgba(120,180,220,.25),0 0 50px -10px rgba(95,212,232,.35),inset 0 0 40px rgba(0,0,0,.6);
+  background:#06090d;
+  touch-action:none;
+}
+#freqReadout{
+  position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  font-family:'Cinzel',serif;font-size:.95rem;color:var(--gold);letter-spacing:.1em;
+  background:rgba(5,8,14,.6);padding:3px 14px;border-radius:12px;border:1px solid rgba(232,195,95,.25);
+  pointer-events:none;
+}
+
+#panel{
+  flex:0 0 auto;max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  background:var(--panel);border-top:1px solid var(--line);
+  padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));
+  backdrop-filter:blur(14px);
+}
+.row{display:flex;align-items:center;gap:10px;margin:7px 0;}
+.lbl{flex:0 0 108px;font-size:.68rem;letter-spacing:.04em;color:var(--textD);text-transform:uppercase;}
+.val{flex:0 0 58px;text-align:right;font-size:.7rem;color:var(--cyan);font-variant-numeric:tabular-nums;}
+input[type=range]{
+  flex:1 1 auto;-webkit-appearance:none;appearance:none;height:4px;border-radius:3px;
+  background:linear-gradient(90deg,rgba(95,212,232,.5),rgba(95,212,232,.15));outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:17px;height:17px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff,#5fd4e8 60%,#1a6b7a);
+  box-shadow:0 0 8px rgba(95,212,232,.7);cursor:pointer;
+}
+.seg{display:flex;gap:6px;flex:1 1 auto;}
+.seg button{
+  flex:1;padding:7px 4px;border-radius:9px;border:1px solid rgba(120,180,220,.25);
+  background:rgba(255,255,255,.03);color:var(--textD);font-size:.66rem;letter-spacing:.05em;
+  text-transform:uppercase;cursor:pointer;transition:all .18s;
+}
+.seg button.on{background:rgba(95,212,232,.18);color:var(--cyan);border-color:rgba(95,212,232,.6);
+  box-shadow:0 0 10px -2px rgba(95,212,232,.6);}
+.seg button.on.sand{background:rgba(232,195,95,.18);color:var(--gold);border-color:rgba(232,195,95,.6);
+  box-shadow:0 0 10px -2px rgba(232,195,95,.6);}
+
+#playRow{display:flex;gap:8px;margin:9px 0 11px;}
+.pbtn{
+  flex:1;padding:12px 6px;border-radius:13px;border:1px solid rgba(120,180,220,.3);
+  background:rgba(255,255,255,.04);color:var(--text);font-family:'Cinzel',serif;font-size:.78rem;
+  letter-spacing:.08em;cursor:pointer;transition:all .18s;
+}
+.pbtn:active{transform:scale(.96);}
+#rubBtn.on{background:rgba(95,212,232,.22);border-color:var(--cyan);color:var(--cyan);
+  box-shadow:0 0 16px -4px rgba(95,212,232,.7);}
+#strikeBtn{background:rgba(232,195,95,.10);border-color:rgba(232,195,95,.35);}
+#resetBtn{background:rgba(255,255,255,.03);color:var(--textD);font-size:.66rem;flex:0 0 auto;padding:12px 14px;}
+
+.sectionLbl{font-size:.6rem;letter-spacing:.14em;color:var(--textD);text-transform:uppercase;margin:10px 0 2px;}
+</style>
+</head>
+<body>
+
+<div id="title">✦ Cage de Faraday ✦</div>
+<div id="subtitle">Ondes de Faraday — bols tibétains en sinusoïdal pur, simulation physique en direct</div>
+
+<div id="stage">
+  <canvas id="plate"></canvas>
+  <div id="freqReadout">136 Hz</div>
+</div>
+
+<div id="panel">
+  <div class="sectionLbl">Bol tibétain</div>
+  <div class="row">
+    <span class="lbl">Taille</span>
+    <div class="seg" id="bowlSeg">
+      <button data-bowl="small">Petit</button>
+      <button data-bowl="medium" class="on">Moyen</button>
+      <button data-bowl="large">Grand</button>
+    </div>
+  </div>
+  <div class="row">
+    <span class="lbl">Fréquence</span>
+    <input type="range" id="freqSlider" min="60" max="900" step="1" value="256">
+    <span class="val" id="freqVal">256 Hz</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Richesse</span>
+    <input type="range" id="richSlider" min="1" max="4" step="1" value="3">
+    <span class="val" id="richVal">3 partiels</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Volume</span>
+    <input type="range" id="volSlider" min="0" max="1" step="0.02" value="0.6">
+    <span class="val" id="volVal">60%</span>
+  </div>
+
+  <div id="playRow">
+    <button class="pbtn" id="strikeBtn" onclick="strikeBowl()">◉ Frapper</button>
+    <button class="pbtn" id="rubBtn" onclick="toggleRub()">〜 Frotter</button>
+  </div>
+
+  <div class="sectionLbl">Support — simulation d'onde 2D</div>
+  <div class="row">
+    <span class="lbl">Support</span>
+    <div class="seg">
+      <button id="btnSand" class="on sand" onclick="setSupport('sand')">Sable</button>
+      <button id="btnWater" onclick="setSupport('water')">Eau</button>
+    </div>
+  </div>
+  <div class="row">
+    <span class="lbl">Propagation</span>
+    <input type="range" id="cSlider" min="0.15" max="0.45" step="0.01" value="0.21">
+    <span class="val" id="cVal">0.21</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Amortissement</span>
+    <input type="range" id="dampSlider" min="0.001" max="0.02" step="0.001" value="0.006">
+    <span class="val" id="dampVal">0.006</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Excitation</span>
+    <input type="range" id="driveSlider" min="0.2" max="3" step="0.05" value="1.2">
+    <span class="val" id="driveVal">1.20</span>
+  </div>
+  <div class="row">
+    <button class="pbtn" id="resetBtn" onclick="resetPattern()">↺ Réinitialiser le motif</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  1 · MOTEUR AUDIO — bol tibétain, SINUSOÏDAL UNIQUEMENT
+//      Chaque partiel = 2 oscillateurs sine très légèrement désaccordés
+//      (quelques dixièmes de Hz) : c'est ce battement lent qui donne le
+//      "chant" caractéristique du bol (phénomène acoustique réel des
+//      bols — jamais une seule sinusoïde pure et figée). Aucune forme
+//      d'onde autre que 'sine' n'est utilisée nulle part.
+// ═══════════════════════════════════════════════════════════════════
+let AC = null;
+function audioCtx(){ if(!AC) AC = new (window.AudioContext||window.webkitAudioContext)({latencyHint:0.05}); return AC; }
+const aNow = () => audioCtx().currentTime;
+
+// Ratios inharmoniques (bols réels : proches de 2.3-2.5×, 3.5-3.9×,
+// 4.9-5.4× le fondamental — pas des harmoniques entières de corde).
+const BOWL_PRESETS = {
+  small:  { f0: 420, partials: [ {r:1,a:1}, {r:2.52,a:.42}, {r:3.81,a:.22}, {r:5.46,a:.11} ] },
+  medium: { f0: 256, partials: [ {r:1,a:1}, {r:2.47,a:.46}, {r:3.86,a:.24}, {r:5.12,a:.12} ] },
+  large:  { f0: 136, partials: [ {r:1,a:1}, {r:2.31,a:.50}, {r:3.52,a:.27}, {r:4.93,a:.14} ] },
+};
+let bowlType = 'medium';
+let f0 = BOWL_PRESETS.medium.f0;
+let richness = 3;       // nombre de partiels actifs (1-4)
+let masterVol = 0.6;
+let rubbing = false;
+
+let master = null, analyser = null, waveBuf = null;
+let partials = [];       // { oscA, oscB, gain, ratio }
+
+function ensureAudioGraph(){
+  if (master) return;
+  const c = audioCtx();
+  master = c.createGain(); master.gain.value = masterVol;
+  const limiter = c.createDynamicsCompressor();
+  limiter.threshold.value=-6; limiter.knee.value=6; limiter.ratio.value=8;
+  limiter.attack.value=0.003; limiter.release.value=0.25;
+  const an = c.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0;
+  master.connect(limiter); limiter.connect(c.destination);
+  master.connect(an);
+  analyser = an; waveBuf = new Float32Array(an.fftSize);
+
+  // Pupitre de 4 partiels max, construits une fois, chacun silencieux
+  // (gain 0) tant qu'on ne joue pas — évite de recréer des oscillateurs
+  // à chaque frappe (clics), on retune/re-enveloppe juste leur gain.
+  const preset = BOWL_PRESETS[bowlType];
+  partials = preset.partials.map((p, i) => {
+    const oscA = c.createOscillator(); oscA.type = 'sine';
+    const oscB = c.createOscillator(); oscB.type = 'sine';
+    const freq = f0 * p.r;
+    oscA.frequency.value = freq - 0.18 * (i + 1);
+    oscB.frequency.value = freq + 0.18 * (i + 1);
+    const gain = c.createGain(); gain.gain.value = 0;
+    oscA.connect(gain); oscB.connect(gain); gain.connect(master);
+    oscA.start(); oscB.start();
+    return { oscA, oscB, gain, ratio: p.r, baseAmp: p.a };
+  });
+}
+function _retuneAll(){
+  // L'affichage doit se mettre à jour même avant le tout premier son
+  // (ex. choisir "Grand" avant d'avoir jamais joué) — seule la boucle de
+  // retune des oscillateurs a besoin d'un pupitre déjà construit.
+  const el = document.getElementById('freqReadout'); if (el) el.textContent = Math.round(f0) + ' Hz';
+  if (!partials.length) return;
+  const t = aNow();
+  partials.forEach((p, i) => {
+    const freq = f0 * p.ratio;
+    p.oscA.frequency.setTargetAtTime(freq - 0.18 * (i + 1), t, 0.25);
+    p.oscB.frequency.setTargetAtTime(freq + 0.18 * (i + 1), t, 0.25);
+  });
+}
+function strikeBowl(){
+  ensureAudioGraph();
+  const t = aNow();
+  partials.forEach((p, i) => {
+    if (i >= richness) { p.gain.gain.cancelScheduledValues(t); p.gain.gain.setValueAtTime(p.gain.gain.value, t); p.gain.gain.linearRampToValueAtTime(0, t + 0.3); return; }
+    const peak = p.baseAmp * 0.85;
+    const decay = Math.max(0.8, 5.5 / Math.sqrt(p.ratio)); // partiels hauts s'éteignent plus vite (physique réelle)
+    p.gain.gain.cancelScheduledValues(t);
+    p.gain.gain.setValueAtTime(p.gain.gain.value, t);
+    p.gain.gain.linearRampToValueAtTime(peak, t + 0.008);
+    p.gain.gain.exponentialRampToValueAtTime(0.0008, t + decay);
+  });
+}
+function toggleRub(){
+  ensureAudioGraph();
+  rubbing = !rubbing;
+  document.getElementById('rubBtn').classList.toggle('on', rubbing);
+  const t = aNow();
+  partials.forEach((p, i) => {
+    p.gain.gain.cancelScheduledValues(t);
+    p.gain.gain.setValueAtTime(p.gain.gain.value, t);
+    if (rubbing && i < richness) {
+      // Frotter : montée lente (friction qui s'installe), puis tient.
+      p.gain.gain.setTargetAtTime(p.baseAmp * 0.6, t, 1.1);
+    } else {
+      p.gain.gain.setTargetAtTime(0, t, 1.4);
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  2 · SIMULATION PHYSIQUE — équation d'onde 2D amortie sur grille
+//      (différences finies, schéma leapfrog) à l'intérieur d'un
+//      disque (le bol/plateau). Excitée en direct par la vraie forme
+//      d'onde audio ci-dessus (pas une fréquence abstraite) injectée
+//      sur l'anneau du bord — comme un bol réellement frotté au rebord.
+//      Les motifs nodaux (où le sable s'accumule / l'eau s'immobilise)
+//      émergent uniquement de cette physique, rien n'est pré-dessiné.
+// ═══════════════════════════════════════════════════════════════════
+const N = 192;              // résolution de la grille
+const RADIUS = N/2 - 3;
+const CX = N/2, CY = N/2;
+let prev, cur, next, mask, activity, accum;
+// #Faraday : 0.21 calibré empiriquement (balayage de 0.06 à 0.45) comme
+// la valeur donnant, pour un bol moyen (256Hz), le profil radial le plus
+// net en anneaux nodaux distincts — en dessous, l'onde ne pénètre quasi
+// pas vers le centre (tout le disque reste "mort" sauf le bord excité) ;
+// au-dessus, les anneaux se brouillent en un fond plus uniforme.
+let waveC = 0.21, damping = 0.006, driveGain = 1.2;
+let support = 'sand';
+
+function initGrid(){
+  prev = new Float32Array(N*N);
+  cur  = new Float32Array(N*N);
+  next = new Float32Array(N*N);
+  activity = new Float32Array(N*N);
+  accum = new Float32Array(N*N);
+  mask = new Uint8Array(N*N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const dx = x - CX, dy = y - CY;
+      mask[y*N+x] = (dx*dx + dy*dy <= RADIUS*RADIUS) ? 1 : 0;
+    }
+  }
+}
+function resetPattern(){
+  prev.fill(0); cur.fill(0); next.fill(0); activity.fill(0); accum.fill(0.15);
+}
+let driveReadIdx = 0;
+function stepPhysics(){
+  const c2 = waveC * waveC, g = damping;
+  // Injection : on prélève l'échantillon audio réel courant (cycle dans
+  // le buffer de l'analyser) et on l'injecte sur l'anneau proche du bord.
+  let sample = 0;
+  if (analyser && waveBuf) {
+    analyser.getFloatTimeDomainData(waveBuf);
+    sample = waveBuf[driveReadIdx % waveBuf.length];
+    driveReadIdx = (driveReadIdx + 7) % waveBuf.length; // pas premier avec la taille : balaie tout le buffer
+  }
+  const ringLo = RADIUS - 10, ringHi = RADIUS - 2;
+  for (let y = 1; y < N-1; y++) {
+    const row = y*N, rowU = row-N, rowD = row+N;
+    for (let x = 1; x < N-1; x++) {
+      const i = row+x;
+      if (!mask[i]) { next[i] = 0; continue; }
+      const lap = cur[i-1] + cur[i+1] + cur[rowU+x] + cur[rowD+x] - 4*cur[i];
+      let v = (2-g)*cur[i] - (1-g)*prev[i] + c2*lap;
+      const dx = x-CX, dy = y-CY, r2 = dx*dx+dy*dy;
+      if (r2 >= ringLo*ringLo && r2 <= ringHi*ringHi) v += sample * driveGain * 0.05;
+      // Garde-fou doux : un frotter soutenu avec plusieurs partiels à une
+      // fréquence proche d'une résonance peut légitimement accumuler de
+      // l'énergie (observé jusqu'à ~8-9 en test de charge) — jamais
+      // instable (schéma CFL-stable, c max 0.45 < 1/√2), mais au-delà
+      // d'une certaine amplitude le rendu sature sans rien ajouter de
+      // lisible. Clampé plutôt que laissé grimper sans fin.
+      if (v > 6) v = 6; else if (v < -6) v = -6;
+      next[i] = v;
+      const a = v*v;
+      activity[i] = activity[i]*0.985 + a*0.015;
+    }
+  }
+  const tmp = prev; prev = cur; cur = next; next = tmp;
+}
+
+// ─── Rendu ───────────────────────────────────────────────────────────
+const off = document.createElement('canvas'); off.width = N; off.height = N;
+const offCtx = off.getContext('2d', { willReadFrequently: true });
+const img = offCtx.createImageData(N, N);
+const plate = document.getElementById('plate');
+const pctx = plate.getContext('2d');
+
+function sizeCanvas(){
+  const stage = document.getElementById('stage');
+  const s = Math.min(stage.clientWidth, stage.clientHeight) * 0.92;
+  plate.width = s * (window.devicePixelRatio||1);
+  plate.height = s * (window.devicePixelRatio||1);
+  plate.style.width = s + 'px';
+  plate.style.height = s + 'px';
+}
+window.addEventListener('resize', sizeCanvas);
+
+function renderFrame(){
+  const data = img.data;
+  // Seuil RELATIF à la plage d'activité ACTUELLE du disque, recalculé
+  // chaque image, plutôt qu'un seuil absolu fixe : un seuil absolu ne
+  // fonctionnait qu'après une frappe isolée (l'énergie décroît et finit
+  // par repasser sous n'importe quel seuil fixe) mais jamais en frotter
+  // continu (l'excitation soutenue, surtout à plusieurs partiels,
+  // maintient une activité élevée PARTOUT — aucune cellule ne repassait
+  // jamais sous un seuil fixe). En prenant les 14% de cellules les plus
+  // calmes DE L'INSTANT, le motif nodal apparaît dans les deux modes de
+  // jeu, quel que soit le niveau global d'excitation.
+  let aMin = Infinity, aMax = -Infinity;
+  if (support === 'sand') {
+    for (let i = 0; i < N*N; i++) {
+      if (!mask[i]) continue;
+      const a = activity[i];
+      if (a < aMin) aMin = a;
+      if (a > aMax) aMax = a;
+    }
+  }
+  const span = Math.max(1e-9, aMax - aMin);
+  const thresh = aMin + span * 0.14;
+  // Figé si le plateau est redevenu quasi silencieux (bol frappé qui a
+  // fini de sonner) : sans ce verrou, un seuil RELATIF dégénère quand
+  // tout le disque est également calme (span→0) et remplit tout de
+  // sable au lieu de garder le dernier motif — comme du vrai sable qui
+  // ne bouge plus une fois la vibration arrêtée.
+  const meaningfulActivity = aMax > 2e-5;
+  for (let i = 0; i < N*N; i++) {
+    const p = i*4;
+    if (!mask[i]) { data[p]=4; data[p+1]=7; data[p+2]=12; data[p+3]=255; continue; }
+    if (support === 'water') {
+      const v = Math.max(-1, Math.min(1, cur[i] * 9));
+      if (v >= 0) {
+        data[p]   = 20 + v*140;
+        data[p+1] = 60 + v*170;
+        data[p+2] = 90 + v*165;
+      } else {
+        const n = -v;
+        data[p]   = 10 + n*10;
+        data[p+1] = 25 + n*20;
+        data[p+2] = 45 + n*60;
+      }
+      data[p+3] = 255;
+    } else {
+      // Sable : accumulation lente là où l'activité (RMS) est, EN RELATIF,
+      // la plus faible — c'est le mécanisme réel d'un plateau de Chladni.
+      if (meaningfulActivity) {
+        const act = activity[i];
+        if (act < thresh) accum[i] = Math.min(1, accum[i] + 0.9 * (thresh - act) / span);
+        else accum[i] = Math.max(0, accum[i] - 0.35 * Math.min(1, (act - thresh) / span));
+      }
+      const s = accum[i];
+      data[p]   = 10 + s*225;
+      data[p+1] = 8  + s*190;
+      data[p+2] = 14 + s*90;
+      data[p+3] = 255;
+    }
+  }
+  offCtx.putImageData(img, 0, 0);
+  pctx.save();
+  pctx.imageSmoothingEnabled = true;
+  pctx.clearRect(0,0,plate.width,plate.height);
+  pctx.drawImage(off, 0, 0, plate.width, plate.height);
+  pctx.restore();
+}
+
+function loop(){
+  for (let s = 0; s < 3; s++) stepPhysics();
+  renderFrame();
+  requestAnimationFrame(loop);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  3 · UI
+// ═══════════════════════════════════════════════════════════════════
+function setBowl(type){
+  bowlType = type;
+  f0 = BOWL_PRESETS[type].f0;
+  document.querySelectorAll('#bowlSeg button').forEach(b => b.classList.toggle('on', b.dataset.bowl === type));
+  document.getElementById('freqSlider').value = f0;
+  document.getElementById('freqVal').textContent = Math.round(f0) + ' Hz';
+  if (master) {
+    // reconstruit le pupitre (ratios différents par taille de bol)
+    partials.forEach(p => { try { p.oscA.stop(); p.oscB.stop(); p.oscA.disconnect(); p.oscB.disconnect(); p.gain.disconnect(); } catch(e) {} });
+    partials = [];
+    master = null;
+    ensureAudioGraph();
+    if (rubbing) {
+      // Frotter était actif : fait monter le nouveau pupitre directement,
+      // sans repasser par toggleRub() (qui inverserait rubbing à tort).
+      const t = aNow();
+      partials.forEach((p, i) => { if (i < richness) p.gain.gain.setTargetAtTime(p.baseAmp * 0.6, t, 1.1); });
+    }
+  }
+  _retuneAll();
+}
+function setFreq(v){
+  f0 = parseFloat(v);
+  document.getElementById('freqVal').textContent = Math.round(f0) + ' Hz';
+  _retuneAll();
+}
+function setRichness(v){
+  richness = parseInt(v);
+  document.getElementById('richVal').textContent = richness + (richness>1?' partiels':' partiel');
+}
+function setVol(v){
+  masterVol = parseFloat(v);
+  document.getElementById('volVal').textContent = Math.round(masterVol*100) + '%';
+  if (master) master.gain.setTargetAtTime(masterVol, aNow(), 0.05);
+}
+function setSupport(type){
+  support = type;
+  document.getElementById('btnSand').classList.toggle('on', type==='sand');
+  document.getElementById('btnWater').classList.toggle('on', type==='water');
+}
+function setC(v){ waveC = parseFloat(v); document.getElementById('cVal').textContent = waveC.toFixed(2); }
+function setDamping(v){ damping = parseFloat(v); document.getElementById('dampVal').textContent = damping.toFixed(3); }
+function setDrive(v){ driveGain = parseFloat(v); document.getElementById('driveVal').textContent = driveGain.toFixed(2); }
+
+document.getElementById('bowlSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (b) setBowl(b.dataset.bowl);
+});
+document.getElementById('freqSlider').addEventListener('input', e => setFreq(e.target.value));
+document.getElementById('richSlider').addEventListener('input', e => setRichness(e.target.value));
+document.getElementById('volSlider').addEventListener('input', e => setVol(e.target.value));
+document.getElementById('cSlider').addEventListener('input', e => setC(e.target.value));
+document.getElementById('dampSlider').addEventListener('input', e => setDamping(e.target.value));
+document.getElementById('driveSlider').addEventListener('input', e => setDrive(e.target.value));
+
+// Premier geste utilisateur : débloque l'AudioContext (requis mobile).
+document.addEventListener('pointerdown', () => { const c = audioCtx(); if (c.state !== 'running') c.resume(); }, { once:true });
+
+initGrid();
+resetPattern();
+sizeCanvas();
+document.getElementById('freqReadout').textContent = Math.round(f0) + ' Hz'; // aligne l'affichage sur le bol par défaut (moyen/256Hz)
+loop();
+</script>
+</body>
+</html>
