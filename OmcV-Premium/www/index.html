@@ -1,376 +1,283 @@
 <!DOCTYPE html>
-<html lang="fr" data-ambiance="cosmos">
+<html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>OmcV Premium</title>
-<meta name="theme-color" content="#140f2e">
+<meta name="theme-color" content="#05030f">
 <link rel="manifest" href="manifest.json">
 <style>
   :root{
-    /* les 4 densités */
     --d1:#f2b25c; --d2:#e2799b; --d3:#8fb4de; --d4:#7cc4ae;
-    --or:#f6d68c; --or-profond:#e2a94f;
-    --fond1:#140f2e; --fond2:#221a49; --fond3:#301f57;
-    --texte:#f3e6d2; --texte-doux:#c9b8e8; --accent:#f6d68c;
-    --verre:rgba(84,62,140,.34); --verre-bord:rgba(246,214,140,.36);
-    --glow:1;
+    --or:#f6d68c; --texte:#f4ecdf; --doux:#b9aed6; --fond:#05030f;
+    --verre:rgba(22,16,48,.42); --verre-fort:rgba(16,11,36,.86); --bord:rgba(246,214,140,.22);
   }
-  [data-ambiance="nuit"]{ --fond1:#04030a;--fond2:#070613;--fond3:#0a0819;
-    --texte:#e8e6f6;--texte-doux:#9a94c4;--verre:rgba(20,18,44,.5);--verre-bord:rgba(230,225,255,.24);}
-  [data-ambiance="aurore"]{ --fond1:#fdf6ea;--fond2:#f6e6d4;--fond3:#ece0f4;
-    --texte:#5a4330;--texte-doux:#8a6f52;--accent:#c58a2e;--verre:rgba(255,250,238,.6);--verre-bord:rgba(217,164,65,.4);}
-
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
-  html,body{height:100%;overflow:hidden;}
-  html{background:radial-gradient(120% 120% at 50% 12%,var(--fond3),var(--fond2) 45%,var(--fond1) 100%);
-    transition:background .6s ease;}
-  #fond-perso{position:fixed;inset:0;z-index:-1;background-size:cover;background-position:center;background-repeat:no-repeat;}
-  #ciel{position:fixed;inset:0;z-index:-1;pointer-events:none;}
-  body{
-    font-family:"Nunito","Segoe UI",system-ui,sans-serif;
-    color:var(--texte);
-    background:transparent;
-    display:flex;flex-direction:column;height:100dvh;position:relative;
-    transition:color .6s ease;
-  }
+  html,body{height:100%;overflow:hidden;background:var(--fond);}
+  body{font-family:"Nunito","Segoe UI",system-ui,sans-serif;color:var(--texte);user-select:none;-webkit-user-select:none;}
+  #gl{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;}
 
-  header{padding:10px 14px 4px;text-align:center;pointer-events:none;}
-  header h1{font-size:clamp(15px,4.4vw,22px);letter-spacing:.42em;font-weight:700;
-    background:linear-gradient(90deg,var(--d1),var(--d2),var(--accent),var(--d4));
-    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
-  header p{font-size:10.5px;color:var(--texte-doux);letter-spacing:.04em;margin-top:2px;opacity:.85;}
-  #civil{font-size:10.5px;color:var(--texte-doux);opacity:.6;margin-top:2px;letter-spacing:.05em;}
+  /* ── interface flottante, centrée ── */
+  .ui{transition:opacity .6s ease, transform .6s ease;}
+  body.immersif .ui{opacity:0;pointer-events:none;}
+  body.immersif #haut{transform:translateY(-12px);} body.immersif #bas{transform:translateY(12px);}
 
-  /* scène 3D */
-  #scene{flex:1;position:relative;min-height:0;touch-action:none;cursor:grab;}
-  #scene.grab{cursor:grabbing;}
-  #omcv{display:block;width:100%;height:100%;}
+  #haut{position:fixed;top:0;left:0;right:0;padding:calc(14px + env(safe-area-inset-top)) 16px 0;text-align:center;pointer-events:none;}
+  #haut h1{font-size:13px;font-weight:800;letter-spacing:.62em;padding-left:.62em;color:var(--or);opacity:.92;}
+  #haut h1 span{font-size:8.5px;letter-spacing:.3em;border:1px solid rgba(246,214,140,.5);border-radius:9px;padding:2px 6px 2px 8px;margin-left:4px;vertical-align:2px;}
+  #civil{margin-top:6px;font-size:11px;letter-spacing:.08em;color:var(--doux);font-variant-numeric:tabular-nums;}
 
-  /* HUD lectures */
-  #hud{position:absolute;top:70px;left:8px;display:flex;flex-direction:column;gap:5px;pointer-events:none;z-index:4;}
-  .carte{background:var(--verre);border:1px solid var(--verre-bord);border-radius:12px;
-    padding:6px 10px;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);min-width:104px;}
-  .carte b{display:block;font-size:16px;line-height:1.05;font-variant-numeric:tabular-nums;}
-  .carte small{display:block;font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--texte-doux);opacity:.85;}
-  #hud .saison b{background:linear-gradient(90deg,var(--d1),var(--d2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+  #bas{position:fixed;left:0;right:0;bottom:0;padding:0 14px calc(12px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none;}
+  #lecture{text-align:center;}
+  #lecture .grand{font-size:clamp(54px,17vw,84px);font-weight:200;line-height:.95;letter-spacing:.02em;font-variant-numeric:tabular-nums;
+    background:linear-gradient(180deg,#fff7e2 10%,var(--or) 70%,#c98f3c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 18px rgba(246,214,140,.28));}
+  #lecture .grand small{font-size:.26em;font-weight:600;letter-spacing:.12em;-webkit-text-fill-color:var(--doux);margin-left:4px;}
+  #lecture .etiq{font-size:9.5px;letter-spacing:.34em;color:var(--doux);margin-top:2px;padding-left:.34em;}
+  #lignes{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px;}
+  .puce{display:flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.04em;padding:5px 11px;border-radius:20px;
+    background:var(--verre);border:1px solid var(--bord);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-variant-numeric:tabular-nums;}
+  .puce i{width:8px;height:8px;border-radius:50%;display:inline-block;box-shadow:0 0 8px currentColor;}
+  .puce b{font-weight:800;}
 
-  /* observateur */
-  #obs{position:absolute;top:70px;right:8px;display:flex;flex-direction:column;gap:6px;z-index:5;}
-  .rond{width:38px;height:38px;border-radius:50%;background:var(--verre);border:1px solid var(--verre-bord);
-    color:var(--texte);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;
-    backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);transition:transform .15s,background .2s;}
-  .rond:hover{transform:scale(1.08);}
-  .rond.actif{background:rgba(246,214,140,.28);border-color:var(--accent);}
+  #dock{display:flex;gap:10px;pointer-events:auto;}
+  .bt{height:44px;min-width:44px;padding:0 14px;border-radius:22px;background:var(--verre);border:1px solid var(--bord);color:var(--texte);
+    font-size:13px;letter-spacing:.04em;cursor:pointer;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .15s, background .2s;}
+  .bt:active{transform:scale(.94);}
+  .bt.actif{background:rgba(246,214,140,.22);border-color:rgba(246,214,140,.6);}
+  #sortie{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;
+    background:rgba(10,8,24,.35);border:1px solid rgba(246,214,140,.18);color:var(--texte);font-size:16px;opacity:0;pointer-events:none;transition:opacity .6s;}
+  body.immersif #sortie{opacity:.55;pointer-events:auto;}
 
-  /* barre du bas */
-  #barre{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;
-    flex-wrap:wrap;padding:10px 10px calc(10px + env(safe-area-inset-bottom));z-index:5;}
-  .pilule{background:var(--verre);border:1px solid var(--verre-bord);border-radius:20px;color:var(--texte);
-    font-size:12.5px;padding:8px 15px;cursor:pointer;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
-    letter-spacing:.04em;transition:transform .15s,background .2s;}
-  .pilule:hover{transform:translateY(-2px);}
-  .pilule.actif{background:rgba(246,214,140,.26);border-color:var(--accent);}
-
-  footer{position:absolute;left:0;right:0;bottom:52px;text-align:center;font-size:10px;
-    color:var(--texte-doux);opacity:.6;letter-spacing:.06em;pointer-events:none;padding:0 10px;}
-  footer b{color:var(--accent);opacity:.9;}
-  @media (max-width:460px){footer{display:none;}}
-
-  /* menu */
-  #menu{position:absolute;top:0;right:0;height:100%;width:min(92vw,380px);z-index:20;
-    background:linear-gradient(160deg,rgba(30,22,60,.97),rgba(18,13,40,.98));
-    border-left:1px solid var(--verre-bord);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
-    transform:translateX(101%);transition:transform .4s cubic-bezier(.4,0,.2,1);
-    overflow-y:auto;padding:16px 16px 40px;box-shadow:-14px 0 40px rgba(0,0,0,.4);}
-  #menu.ouvert{transform:translateX(0);}
-  #menu h2{font-size:13px;letter-spacing:.28em;color:var(--accent);margin:2px 0 12px;}
-  #menu h3{font-size:12.5px;letter-spacing:.14em;margin:16px 0 7px;color:var(--texte);
-    border-bottom:1px solid var(--verre-bord);padding-bottom:5px;}
-  #fermer{position:absolute;top:12px;right:14px;background:none;border:none;color:var(--texte);font-size:22px;cursor:pointer;}
-  #tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;}
-  .ong{font-size:11px;padding:5px 10px;border-radius:14px;background:var(--verre);border:1px solid var(--verre-bord);
-    color:var(--texte);cursor:pointer;}
-  .ong.actif{background:rgba(246,214,140,.24);border-color:var(--accent);}
-  .pan{display:none;animation:fade .3s;} .pan.actif{display:block;}
-  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
-  .petit{font-size:11.5px;line-height:1.5;color:var(--texte-doux);margin:6px 0;}
-  label{display:block;font-size:11.5px;margin:9px 0 3px;color:var(--texte-doux);}
-  label output{color:var(--accent);font-weight:700;}
-  .choix{display:flex;gap:6px;margin:6px 0;}
-  .choix .bmenu{margin:0;text-align:center;}
-  .bmenu.actif{background:rgba(246,214,140,.26);border-color:var(--accent);}
-  .coord{display:flex;gap:8px;}
-  .coord label{flex:1;margin-top:4px;}
-  input.num{width:100%;padding:7px;border-radius:8px;background:var(--fond2);color:var(--texte);border:1px solid var(--verre-bord);font-size:12px;font-variant-numeric:tabular-nums;}
-  .badge{display:inline-block;font-size:9px;letter-spacing:.18em;padding:2px 7px;border-radius:9px;margin-left:6px;vertical-align:middle;
-    border:1px solid var(--accent);color:var(--accent);-webkit-text-fill-color:var(--accent);}
-  input[type=range]{width:100%;accent-color:var(--accent);}
-  .bmenu{width:100%;text-align:left;background:var(--verre);border:1px solid var(--verre-bord);color:var(--texte);
-    padding:9px 12px;border-radius:10px;font-size:12.5px;cursor:pointer;margin:5px 0;}
-  .bmenu:hover{background:rgba(246,214,140,.16);}
-  table.dens{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px;}
-  table.dens td{padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.06);}
-  .pastille{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;}
-  .veri{font-size:11.5px;margin-top:8px;padding:8px 10px;border-radius:9px;background:rgba(124,196,174,.12);
-    border:1px solid rgba(124,196,174,.3);}
-  .veri b{color:var(--d4);}
-  select{width:100%;padding:7px;border-radius:8px;background:var(--fond2);color:var(--texte);border:1px solid var(--verre-bord);font-size:12px;}
-  .crea-row{display:flex;align-items:center;gap:6px;margin:6px 0;font-size:11.5px;}
-  .crea-row .nom{flex:1;color:var(--texte-doux);}
-  .crea-row input{width:46px;padding:4px;border-radius:6px;background:var(--fond2);color:var(--texte);border:1px solid var(--verre-bord);font-size:12px;text-align:center;}
-  .crea-line{display:flex;gap:8px;align-items:center;margin:8px 0;}
-  .crea-line label{margin:0;flex:1;}
-  .crea-line input[type=number]{width:74px;padding:5px;border-radius:7px;background:var(--fond2);color:var(--texte);border:1px solid var(--verre-bord);font-size:12px;text-align:center;}
-  input[type=date],input[type=time]{width:100%;padding:7px;border-radius:8px;background:var(--fond2);color:var(--texte);border:1px solid var(--verre-bord);font-size:12px;}
-  .phase-row{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:5px 6px;border-radius:8px;margin:3px 0;}
-  .phase-row.actif{background:rgba(246,214,140,.14);border:1px solid var(--verre-bord);}
-  .phase-row .pdate{margin-left:auto;color:var(--texte-doux);font-variant-numeric:tabular-nums;}
+  /* ── feuille de réglages ── */
+  #voile{position:fixed;inset:0;background:rgba(2,1,8,.35);opacity:0;pointer-events:none;transition:opacity .35s;}
+  #voile.ouvert{opacity:1;pointer-events:auto;}
+  #feuille{position:fixed;left:0;right:0;bottom:0;max-height:78vh;margin:0 auto;max-width:560px;
+    background:var(--verre-fort);border:1px solid var(--bord);border-bottom:none;border-radius:22px 22px 0 0;
+    backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);transform:translateY(102%);transition:transform .42s cubic-bezier(.3,.8,.3,1);
+    display:flex;flex-direction:column;box-shadow:0 -20px 60px rgba(0,0,0,.5);}
+  #feuille.ouvert{transform:translateY(0);}
+  #fermer{position:absolute;top:8px;right:12px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:var(--texte);font-size:13px;cursor:pointer;}
+  #onglets{padding-right:54px !important;}
+  #poignee{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.25);margin:9px auto 4px;}
+  #onglets{display:flex;gap:6px;padding:6px 14px 10px;overflow-x:auto;scrollbar-width:none;}
+  #onglets::-webkit-scrollbar{display:none;}
+  .ong{flex:none;font-size:12px;padding:7px 13px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--texte);cursor:pointer;}
+  .ong.actif{background:rgba(246,214,140,.2);border-color:rgba(246,214,140,.55);}
+  #panneaux{overflow-y:auto;padding:0 18px calc(24px + env(safe-area-inset-bottom));}
+  .pan{display:none;} .pan.actif{display:block;animation:monte .3s ease;}
+  @keyframes monte{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+  h3{font-size:11.5px;letter-spacing:.2em;color:var(--or);margin:18px 0 8px;text-transform:uppercase;}
+  h3:first-child{margin-top:6px;}
+  .p{font-size:12px;line-height:1.55;color:var(--doux);margin:6px 0;}
+  .p b{color:var(--texte);}
+  .choix{display:flex;gap:8px;margin:8px 0;}
+  .choix .bm{flex:1;text-align:center;margin:0;}
+  .bm{display:block;width:100%;text-align:left;font-size:12.5px;padding:11px 13px;border-radius:12px;margin:6px 0;cursor:pointer;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--texte);}
+  .bm.actif{background:rgba(246,214,140,.18);border-color:rgba(246,214,140,.55);}
+  .info{font-size:12px;line-height:1.6;padding:10px 12px;border-radius:12px;margin:8px 0;background:rgba(124,196,174,.09);border:1px solid rgba(124,196,174,.25);}
+  .info b{color:var(--d4);}
+  label{display:block;font-size:11.5px;color:var(--doux);margin:10px 0 4px;}
+  label output{color:var(--or);font-weight:700;float:right;}
+  input[type=date],input[type=time],input.num,select{width:100%;padding:9px 10px;border-radius:10px;font-size:13px;
+    background:rgba(0,0,0,.3);color:var(--texte);border:1px solid rgba(255,255,255,.14);color-scheme:dark;}
+  input[type=range]{width:100%;accent-color:var(--or);}
+  .deux{display:flex;gap:10px;} .deux label{flex:1;}
+  .fonds{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0;}
+  .fond{height:64px;border-radius:12px;border:1px solid rgba(255,255,255,.14);cursor:pointer;position:relative;overflow:hidden;
+    font-size:11px;letter-spacing:.05em;color:#fff;display:flex;align-items:flex-end;padding:7px 9px;text-shadow:0 1px 4px #000;}
+  .fond.actif{border-color:var(--or);box-shadow:0 0 0 1px var(--or) inset;}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0;}
+  td{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.06);}
+  td.n{text-align:right;color:var(--doux);font-variant-numeric:tabular-nums;}
+  .pastille{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;}
+  #erreur{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:30px;text-align:center;font-size:14px;line-height:1.6;color:var(--doux);}
 </style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.min.js",
+  "three/addons/": "./vendor/jsm/"
+} }
+</script>
 </head>
 <body>
+<canvas id="gl"></canvas>
+<div id="erreur">Ce téléphone ne peut pas afficher la 3D (WebGL indisponible).</div>
 
-<div id="fond-perso"></div>
-<canvas id="ciel"></canvas>
-
-<header>
-  <h1>OMCV<span class="badge">PREMIUM</span></h1>
-  <p id="sous-titre">le centre fractal · J0 solstice · position GPS</p>
-  <div id="civil">— · écart civil —</div>
-</header>
-
-<div id="hud">
-  <div class="carte saison"><b id="h-saison">—</b><small id="h-saison-l">saison · densité</small></div>
-  <div class="carte"><b id="h-omc">—</b><small>Omc / 432</small></div>
-  <div class="carte"><b id="h-cv">—</b><small>Solônde / 90</small></div>
-  <div class="carte"><b id="h-sol">—</b><small>unité / 155 520</small></div>
-  <div class="carte"><b id="h-unite">—</b><small>phase · quartz</small></div>
+<div id="haut" class="ui">
+  <h1>OMCV<span>PREMIUM</span></h1>
+  <div id="civil">—</div>
 </div>
 
-<div id="obs">
-  <button class="rond" id="obs-reset" title="Observateur neutre">⊙</button>
-  <button class="rond" id="obs-haut" title="Vue zénithale">⌖</button>
-  <button class="rond" id="obs-rot" title="Rotation auto">↻</button>
-  <button class="rond" id="obs-menu" title="Interface">☰</button>
+<div id="bas" class="ui">
+  <div id="lecture">
+    <div class="grand" id="l-omc">—<small>/ 432</small></div>
+    <div class="etiq">OMC DU JOUR</div>
+    <div id="lignes">
+      <div class="puce"><b id="l-sol">—</b>&nbsp;/ 90 solôndes</div>
+      <div class="puce"><i id="l-q-c"></i><span id="l-q">—</span></div>
+      <div class="puce"><i id="l-s-c"></i><span id="l-s">—</span></div>
+    </div>
+  </div>
+  <div id="dock">
+    <button class="bt" id="b-reglages">☰ Réglages</button>
+    <button class="bt" id="b-cadran">☀ Cadran</button>
+    <button class="bt" id="b-vitesse">⏩ ×1</button>
+    <button class="bt" id="b-immersif" title="Mode immersif">◎</button>
+  </div>
+</div>
+<button id="sortie" title="Quitter le mode immersif">◎</button>
+
+<div id="voile"></div>
+<div id="feuille">
+  <div id="poignee"></div>
+  <button id="fermer" title="Fermer">✕</button>
+  <div id="onglets">
+    <button class="ong actif" data-t="j0">⏱ Heure · J0</button>
+    <button class="ong" data-t="gps">📍 Position</button>
+    <button class="ong" data-t="fond">🌌 Fond cosmique</button>
+    <button class="ong" data-t="vue">👁 Vue</button>
+    <button class="ong" data-t="lire">❓ Lire l'OmcV</button>
+  </div>
+  <div id="panneaux">
+
+    <div class="pan actif" data-p="j0">
+      <h3>Origine du compte — J0</h3>
+      <div class="choix">
+        <button class="bm" id="m-sol">❄ Solstice d'hiver</button>
+        <button class="bm" id="m-perso">✿ Mon J0</button>
+      </div>
+      <div class="info" id="ancre-out">—</div>
+
+      <h3>❄ Solstice d'hiver actuel</h3>
+      <p class="p">Le dernier solstice d'hiver passé, calculé à la minute pour ton hémisphère (décembre au nord, juin au sud). Il se renouvelle seul.</p>
+      <label>Repère horaire du jour solsticial
+        <select id="repere">
+          <option value="aube">🌅 Aube — lever du soleil à ta position</option>
+          <option value="midi">☀ Midi solaire vrai à ta position</option>
+          <option value="exact">✦ Instant astronomique exact</option>
+        </select></label>
+      <div class="info" id="sol-out">—</div>
+
+      <h3>✿ J0 utilisateur</h3>
+      <div class="deux">
+        <label>Date <input type="date" id="n-date"></label>
+        <label>Heure <input type="time" id="n-time" step="60"></label>
+      </div>
+      <label>Cette heure est…
+        <select id="n-mode">
+          <option value="civil">🕰 Heure civile (fuseau du téléphone)</option>
+          <option value="vrai">☀ Heure solaire vraie du lieu</option>
+          <option value="moyen">◷ Heure solaire moyenne du lieu</option>
+        </select></label>
+      <div class="deux">
+        <label>Lieu · latitude <input class="num" type="number" id="n-lat" step="0.0001" min="-90" max="90" placeholder="48.8566"></label>
+        <label>longitude <input class="num" type="number" id="n-lon" step="0.0001" min="-180" max="180" placeholder="2.3522"></label>
+      </div>
+      <button class="bm" id="n-ici">📍 Lieu du J0 = ma position actuelle</button>
+      <button class="bm" id="n-save">✿ Enregistrer et activer mon J0</button>
+      <div class="info" id="theme-out" style="display:none"></div>
+    </div>
+
+    <div class="pan" data-p="gps">
+      <h3>Coordonnées GPS — la précision</h3>
+      <p class="p">La position règle l'aube et le midi vrai du solstice, l'hémisphère, l'heure solaire de ton J0 et le cadran solaire. Tout est calculé sur le téléphone, rien n'est envoyé.</p>
+      <button class="bm" id="gps">📡 Me localiser par GPS</button>
+      <p class="p" id="gps-etat"></p>
+      <div class="deux">
+        <label>Latitude (°N +) <input class="num" type="number" id="p-lat" step="0.0001" min="-90" max="90"></label>
+        <label>Longitude (°E +) <input class="num" type="number" id="p-lon" step="0.0001" min="-180" max="180"></label>
+      </div>
+      <div class="info">Ici aujourd'hui — lever <b id="lever">—</b> · midi vrai <b id="midi">—</b> · coucher <b id="coucher">—</b> · jour <b id="duree">—</b></div>
+    </div>
+
+    <div class="pan" data-p="fond">
+      <h3>Ciel cosmique 3D</h3>
+      <p class="p">Le ciel est une vraie sphère en 3D : nébuleuses, poussières et étoiles bougent en profondeur quand tu tournes autour de l'horloge.</p>
+      <div class="fonds" id="fonds"></div>
+      <label>Densité de la nébuleuse <output id="neb-val">100%</output><input type="range" id="neb" min="20" max="180" step="10" value="100"></label>
+      <label>Étoiles proches <output id="eto-val">100%</output><input type="range" id="eto" min="0" max="200" step="10" value="100"></label>
+      <h3>Ta propre image</h3>
+      <button class="bm" id="img-choisir">🖼 Importer une image de fond</button>
+      <button class="bm" id="img-retirer">↺ Revenir au ciel cosmique</button>
+      <input type="file" id="img-fichier" accept="image/*" style="display:none">
+      <p class="p">Une photo de galaxie, de nébuleuse ou ton propre ciel. Elle reste sur le téléphone.</p>
+    </div>
+
+    <div class="pan" data-p="vue">
+      <h3>Mode centré</h3>
+      <p class="p">L'horloge reste au centre. <b>Glisse</b> pour tourner autour, <b>pince</b> pour approcher, <b>double-tape</b> pour revenir à la vue d'origine.</p>
+      <button class="bm" id="v-rot">↻ Rotation lente automatique</button>
+      <button class="bm" id="v-face">⊙ Vue de face</button>
+      <button class="bm" id="v-dessus">⌖ Vue zénithale</button>
+      <button class="bm" id="v-immersif">◎ Mode immersif (cache l'interface)</button>
+      <h3>Lumière</h3>
+      <label>Éclat (bloom) <output id="eclat-val">100%</output><input type="range" id="eclat" min="0" max="200" step="10" value="100"></label>
+      <label>Qualité d'affichage
+        <select id="qualite">
+          <option value="haute">Haute — écran net</option>
+          <option value="eco">Économie — batterie</option>
+        </select></label>
+    </div>
+
+    <div class="pan" data-p="lire">
+      <h3>Lire l'horloge</h3>
+      <p class="p">L'OmcV n'est pas une horloge civile. Sa brique rigide est la <b>Solônde</b> (2,0212 s).</p>
+      <p class="p">De l'extérieur vers le centre, quatre anneaux en 3D, chacun dans son plan, comme une sphère armillaire :</p>
+      <p class="p">• <b>L'année</b> — 432 jours OmcV, 4 saisons colorées par les 4 densités. La perle-soleil avance dessus.<br>
+      • <b>Le jour</b> — 432 <b>Omc</b>, incliné de 23,44° comme l'axe de la Terre. Les graduations s'allument au fil du jour.<br>
+      • <b>L'Omc</b> — 90 <b>Solôndes</b>. Une perle fait le tour en 3 minutes.<br>
+      • <b>Le quartz</b> — les 4 phases inégales d'une Solônde (11/10 · 6/5 · 10/11 · 5/6). Le cœur respire avec elles.</p>
+      <table id="table-dens"></table>
+      <div class="info" id="veri"></div>
+    </div>
+
+  </div>
 </div>
 
-<div id="scene"><canvas id="omcv"></canvas></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 
-<footer>1 jour = <b>155 520 unités</b> = 38 880 Solondes = 432 Omc · rigide à toutes les échelles 🙏</footer>
-
-<div id="barre">
-  <button class="pilule" id="b-densites">✦ Densités</button>
-  <button class="pilule" id="b-j0">❄ Solstice</button>
-  <button class="pilule" id="b-phases">◔ Phases quartz</button>
-  <button class="pilule" id="b-vitesse">⏩ ×1</button>
-  <button class="pilule" id="b-cadran">☀ Cadran solaire</button>
-</div>
-
-<aside id="menu">
-  <button id="fermer">✕</button>
-  <h2>INTERFACE</h2>
-  <div id="tabs">
-    <button class="ong actif" data-t="notice">❓ Notice</button>
-    <button class="ong" data-t="dens">✦ Densités</button>
-    <button class="ong" data-t="j0">⏱ Heure · J0</button>
-    <button class="ong" data-t="obs">🛰 Observateur</button>
-    <button class="ong" data-t="aff">🎨 Affichage</button>
-    <button class="ong" data-t="theme">✿ Thème</button>
-    <button class="ong" data-t="crea">🛠 Créateur</button>
-  </div>
-
-  <div class="pan actif" data-p="notice">
-    <h3>❓ Lire l'OmcV</h3>
-    <p class="petit"><b>Ce n'est pas une horloge civile.</b> Pas d'heure, pas de base 60. L'OmcV
-    ne connaît que son propre flux, bâti sur une brique <b>rigide</b> : la <b>Solônde</b> (2,0212 s).
-    La Solônde ne respire jamais — c'est l'unité inventée pour <em>unifier</em> les temps.</p>
-    <p class="petit"><b>La hiérarchie — rigide, 155 520 à toutes les échelles :</b><br>
-    • <b>unité</b> = une phase du quartz (¼ de la respiration).<br>
-    • <b>Solônde</b> = 4 phases = <b>2,0212 s</b> rigide.<br>
-    • <b>Omc</b> = 90 Solondes = <b>360 unités</b> · 432 Omc par jour.<br>
-    • <b>Jour OmcV</b> = 432 Omc = <b>155 520 unités</b> = 38 880 Solondes ≈ <b>21h49,7</b>.<br>
-    • <b>Année</b> = <b>432 jours rigides</b> = 4 saisons × 108 (une couleur de densité par saison).</p>
-    <p class="petit"><b>Le quartz qui respire :</b> chaque Solônde contient 4 phases <em>inégales</em> — les 4
-    densités (11/10, 6/5, 10/11, 5/6). Comme tout ce qui est organique, le cristal oscille en 4 phases :
-    l'expansion dure un peu plus, la contraction un peu moins. Mais leur somme rend <em>toujours</em> la
-    Solônde rigide. C'est « le quart qui respire », jamais la Solônde. (Bouton ◔ Phases quartz pour le voir.)</p>
-    <p class="petit"><b>Le centre fractal :</b> les 4 densités forment 2 paires réciproques
-    (11/10 × 10/11 = 1 · 6/5 × 5/6 = 1) — leur produit vaut 1, le noyau revient exactement au centre.
-    Leur somme vaut 4,0424 : ce +1 % est <em>gelé</em> dans la Solônde (2,0212 = Σ × ½ s), il ne fuit
-    jamais vers le compte. Le macro reste parfaitement <b>360 × 432</b> ; seule la seconde respire, en douce.</p>
-    <p class="petit"><b>Premium — l'heure paramétrable :</b> l'origine du compte (J0) se choisit dans
-    <b>⏱ Heure · J0</b> : ① le <b>solstice d'hiver actuel</b> (calculé à la minute, selon ton hémisphère),
-    ② ton <b>J0 personnel</b> (date × heure × lieu), le tout affiné par ③ tes <b>coordonnées GPS</b>.</p>
-    <p class="petit"><b>Naviguer :</b> glisse pour tourner autour du cadran (observateur 360° neutre) ·
-    molette / pince pour le zoom fractal · ⊙ recentre.</p>
-  </div>
-
-  <div class="pan" data-p="dens">
-    <h3>✦ Les 4 densités</h3>
-    <table class="dens" id="table-dens"></table>
-    <div class="veri" id="veri-dens"></div>
-    <p class="petit">Deux expansions, deux contractions ; deux paires réciproques.
-    Le point de repère central est la moyenne géométrique (= 1) ; la moyenne additive (= 4,0424)
-    règle la durée des 4 phases <em>dans</em> la Solônde — le quartz qui respire, jamais la Solônde.</p>
-  </div>
-
-  <div class="pan" data-p="j0">
-    <h3>⏱ Heure de référence — J0</h3>
-    <p class="petit">J0 est l'instant où le compte vaut 0. Choisis l'origine de ton horloge OmcV :</p>
-    <div class="choix">
-      <button class="bmenu" id="m-sol">❄ Solstice d'hiver</button>
-      <button class="bmenu" id="m-perso">✿ Mon J0</button>
-    </div>
-    <div class="veri" id="ancre-out">—</div>
-
-    <h3>❄ 1 · Solstice d'hiver actuel</h3>
-    <p class="petit">Le dernier solstice d'hiver passé, calculé astronomiquement (Meeus, ±1 min) pour
-    <b>ton hémisphère</b> : décembre au nord, juin au sud. Il se renouvelle seul au solstice suivant.</p>
-    <label>Repère horaire du jour solsticial
-      <select id="repere">
-        <option value="aube">🌅 Aube — lever du soleil à ta position</option>
-        <option value="midi">☀ Midi solaire vrai à ta position</option>
-        <option value="exact">✦ Instant astronomique exact (universel)</option>
-      </select></label>
-    <div class="veri" id="sol-out">—</div>
-
-    <h3>✿ 2 · J0 utilisateur</h3>
-    <p class="petit">Ta naissance, un événement, un nouveau départ : l'instant de ton choix.</p>
-    <label>Date <input type="date" id="n-date"></label>
-    <label>Heure <input type="time" id="n-time" step="60"></label>
-    <label>Cette heure est…
-      <select id="n-mode">
-        <option value="civil">🕰 Heure civile (fuseau de l'appareil, heure d'été incluse)</option>
-        <option value="vrai">☀ Heure solaire vraie du lieu (cadran solaire)</option>
-        <option value="moyen">◷ Heure solaire moyenne du lieu (longitude / 15)</option>
-      </select></label>
-    <div class="coord">
-      <label>Lieu · latitude <input class="num" type="number" id="n-lat" step="0.0001" min="-90" max="90" placeholder="48.8566"></label>
-      <label>longitude <input class="num" type="number" id="n-lon" step="0.0001" min="-180" max="180" placeholder="2.3522"></label>
-    </div>
-    <button class="bmenu" id="n-ici">📍 Lieu du J0 = ma position actuelle</button>
-    <button class="bmenu" id="n-save">✿ Enregistrer et activer mon J0</button>
-
-    <h3>📍 3 · Coordonnées GPS — la précision</h3>
-    <p class="petit">La position règle l'aube et le midi vrai du solstice, l'hémisphère, et l'heure solaire
-    de ton J0. Calcul solaire NOAA local — rien n'est envoyé nulle part.</p>
-    <button class="bmenu" id="gps">📡 Me localiser par GPS</button>
-    <div class="petit" id="gps-etat"></div>
-    <div class="coord">
-      <label>Latitude (°N +) <input class="num" type="number" id="p-lat" step="0.0001" min="-90" max="90"></label>
-      <label>Longitude (°E +) <input class="num" type="number" id="p-lon" step="0.0001" min="-180" max="180"></label>
-    </div>
-    <p class="petit">Ici aujourd'hui — lever <b id="lever">—</b> · midi vrai <b id="midi">—</b> ·
-    coucher <b id="coucher">—</b> · jour <b id="duree">—</b></p>
-  </div>
-
-  <div class="pan" data-p="obs">
-    <h3>🛰 Observateur externe neutre</h3>
-    <button class="bmenu" id="o-reset">⊙ Position neutre (équatoriale, face au centre)</button>
-    <button class="bmenu" id="o-haut">⌖ Vue zénithale (360°)</button>
-    <button class="bmenu" id="o-rot">↻ Rotation automatique</button>
-    <h3>Ancres par densité</h3>
-    <p class="petit">Amener l'œil dans l'axe d'une saison :</p>
-    <div id="ancres" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
-    <label>Zoom fractal <output id="zoom-val">100%</output><input type="range" id="zoom" min="55" max="220" step="5" value="100"></label>
-  </div>
-
-  <div class="pan" data-p="aff">
-    <h3>🎨 Affichage</h3>
-    <button class="bmenu" id="amb-cosmos">🌌 Cosmos fractal</button>
-    <button class="bmenu" id="amb-nuit">🌑 Nuit pure (OLED)</button>
-    <button class="bmenu" id="amb-aurore">🌅 Aurore</button>
-    <label>Intensité du flux <output id="flux-val">100%</output><input type="range" id="flux" min="0" max="200" step="10" value="100"></label>
-    <label>Éclat du noyau <output id="glow-val">100%</output><input type="range" id="glow" min="30" max="200" step="10" value="100"></label>
-    <label>Vitesse d'observation <output id="warp-val">×1</output><input type="range" id="warp" min="0" max="5" step="1" value="0"></label>
-    <p class="petit">La vitesse d'observation n'accélère que ton regard, pas le modèle : elle laisse voir
-    le jour et l'année défiler. ×1 = temps réel (la respiration dure ~2 s).</p>
-    <h3>🖼 Fond d'écran</h3>
-    <button class="bmenu" id="fond-choisir">🖼 Importer une image de fond</button>
-    <button class="bmenu" id="fond-retirer">↺ Ciel nu (retirer l'image)</button>
-    <input type="file" id="fond-fichier" accept="image/*" style="display:none">
-    <p class="petit">Ton image devient le ciel, voilée par la nébuleuse pour rester lisible.
-    Traitée localement — rien n'est envoyé nulle part.</p>
-  </div>
-
-  <div class="pan" data-p="theme">
-    <h3>✿ Thème charmant OmcV</h3>
-    <p class="petit">Peu de monde est né au même endroit à la même heure : ton J0 personnel dessine
-    un thème unique, lu dans le modèle universel (solstice d'hiver). Définis-le dans <b>⏱ Heure · J0</b>.</p>
-    <button class="bmenu" id="theme-j0">⏱ Définir / changer mon J0</button>
-    <div class="veri" id="theme-out">Enregistre ta naissance pour révéler ton thème.</div>
-    <h3>Tes 4 phases · grand cycle</h3>
-    <p class="petit">Les 4 densités du grand cycle, ancrées à <em>ta</em> naissance (cycle en cours) :</p>
-    <div id="theme-phases"></div>
-  </div>
-
-  <div class="pan" data-p="crea">
-    <h3>🛠 Créateur — le modèle n'est pas figé</h3>
-    <p class="petit">Par humilité : si un jour quelqu'un a une meilleure idée, qu'il puisse l'appliquer.
-    Change les 4 densités, la ½ seconde de base ou les comptes — <b>tout se recalcule en direct</b>,
-    et la sphère, les brins et le compte suivent.</p>
-    <div id="crea-dens"></div>
-    <div class="crea-line"><label>½ seconde de base <output id="demi-val">—</output></label>
-      <input type="range" id="demi" min="0.25" max="1" step="0.01" style="flex:1"></div>
-    <div class="crea-line"><label>Solondes / Omc</label><input type="number" id="c-spo" min="1" step="1"></div>
-    <div class="crea-line"><label>Omc / jour</label><input type="number" id="c-opj" min="1" step="1"></div>
-    <div class="crea-line"><label>Jours / année</label><input type="number" id="c-ja" min="1" step="1"></div>
-    <div class="veri" id="crea-out"></div>
-    <button class="bmenu" id="crea-reset">↺ Revenir au modèle d'origine (11/10 · 6/5 · 10/11 · 5/6)</button>
-  </div>
-</aside>
-
-<script>
-'use strict';
 /* ═══════════════════════ OBJET-VÉRITÉ OMCV ═══════════════════════
-   Source unique de toute la géométrie temporelle. Rien n'est re-saisi
-   à la main ailleurs : c'est ici, et seulement ici, que vivent les nombres.
-   1 solônde = ½ seconde civile.  Tout le reste en dérive.               */
-const DENS = [
-  {r:'11/10', v:11/10, nom:'Expansion douce',      sens:'équinoxe → solstice', col:'#f2b25c'},
-  {r:'6/5',   v:6/5,   nom:'Expansion charmante',  sens:'solstice → équinoxe', col:'#e2799b'},
-  {r:'10/11', v:10/11, nom:'Contraction douce',    sens:'équinoxe → solstice', col:'#8fb4de'},
-  {r:'5/6',   v:5/6,   nom:'Contraction charmante',sens:'solstice → équinoxe', col:'#7cc4ae'},
+   Source unique de la géométrie temporelle. 1 Solônde = Σ densités × ½ s, rigide. */
+const DENS=[
+  {r:'11/10',v:11/10,nom:'Expansion douce',      col:'#f2b25c'},
+  {r:'6/5',  v:6/5,  nom:'Expansion charmante',  col:'#e2799b'},
+  {r:'10/11',v:10/11,nom:'Contraction douce',    col:'#8fb4de'},
+  {r:'5/6',  v:5/6,  nom:'Contraction charmante',col:'#7cc4ae'},
 ];
-/* ── La Solônde est RIGIDE : elle ne respire jamais. C'est l'unité inventée
-   pour unifier les temps. Seul le QUARTZ — les 4 phases internes d'une Solônde
-   (les 4 densités) — respire (oscillation organique en 4 phases, inégales mais
-   sommant toujours à la Solônde rigide). Le compte reste donc invariant à
-   TOUTES les échelles : 155520 = 360 × 432. Le 4,0424 est gelé dans la Solônde
-   et ne fuit jamais vers le macro : aucun 363,8, aucun 436,58. ── */
-/* Tout est en getters : le modèle reste vivant. Le mode Créateur peut éditer
-   les 4 densités, la ½ seconde de base et les comptes — le reste se recalcule. */
-const OMCV = {
-  DEMI: 0.5,             // ½ seconde civile — base de la Solônde (éditable)
-  PHASES: 4,             // 4 densités = les 4 phases du quartz
-  SAISONS: 4,
-  SOL_PAR_OMC: 90,       // éditable
-  OMC_PAR_JOUR: 432,     // éditable
-  JOURS_AN: 432,         // éditable
-  get SOMME(){ return DENS.reduce((s,d)=>s+d.v,0); },          // 4,0424
-  get PRODUIT(){ return DENS.reduce((p,d)=>p*d.v,1); },        // 1 — retour au centre
-  get SOL_S(){ return this.SOMME*this.DEMI; },                 // 2,0212 s — RIGIDE (Σ × ½ s)
-  get UNITE_PAR_OMC(){ return this.SOL_PAR_OMC*this.PHASES; }, // 360
-  get SOL_PAR_JOUR(){ return this.SOL_PAR_OMC*this.OMC_PAR_JOUR; },   // 38 880
-  get UNITE_PAR_JOUR(){ return this.UNITE_PAR_OMC*this.OMC_PAR_JOUR; },// 155 520 — INVARIANT
-  get JOUR_S(){ return this.SOL_PAR_JOUR*this.SOL_S; },        // ≈ 78 584 s ≈ 21h49,7
-  get AN_S(){ return this.JOURS_AN*this.JOUR_S; },             // 432 jours RIGIDES
-  get PARTS(){ const s=this.SOMME; return DENS.map(d=>d.v/s); },// durées des 4 phases dans la Solônde
+const OMCV={
+  DEMI:0.5, PHASES:4, SOL_PAR_OMC:90, OMC_PAR_JOUR:432, JOURS_AN:432,
+  get SOMME(){return DENS.reduce((s,d)=>s+d.v,0);},              // 4,0424
+  get PRODUIT(){return DENS.reduce((p,d)=>p*d.v,1);},            // 1
+  get SOL_S(){return this.SOMME*this.DEMI;},                     // 2,0212 s
+  get SOL_PAR_JOUR(){return this.SOL_PAR_OMC*this.OMC_PAR_JOUR;},// 38 880
+  get UNITE_PAR_JOUR(){return this.SOL_PAR_JOUR*this.PHASES;},   // 155 520
+  get JOUR_S(){return this.SOL_PAR_JOUR*this.SOL_S;},
+  get AN_S(){return this.JOURS_AN*this.JOUR_S;},
+  get PARTS(){const s=this.SOMME;return DENS.map(d=>d.v/s);},
 };
 
-const $ = id=>document.getElementById(id);
-const fmt = (n,d=0)=>n.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const $=id=>document.getElementById(id);
+const fmt=(n,d=0)=>n.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pad=n=>String(n).padStart(2,'0');
 
-/* ═══════════════════════ SOLEIL (NOAA local, repris de Chawatch396) ═══════════════════════ */
-const jj = date=>date.getTime()/86400000+2440587.5;
+/* ═══════════════════════ SOLEIL (NOAA local) ═══════════════════════ */
 function solaire(date,latDeg,lonDeg){
-  const n=jj(date)-2451545.0;
+  const n=date.getTime()/86400000+2440587.5-2451545.0;
   const Ld=((280.460+0.9856474*n)%360+360)%360;
-  const g=((357.528+0.9856003*n)%360+360)%360, gr=g*Math.PI/180;
-  let lambda=((Ld+1.915*Math.sin(gr)+0.020*Math.sin(2*gr))%360+360)%360;
-  const lambdaR=lambda*Math.PI/180, eps=(23.439-0.0000004*n)*Math.PI/180;
-  const decl=Math.asin(Math.sin(eps)*Math.sin(lambdaR));
-  let alpha=Math.atan2(Math.cos(eps)*Math.sin(lambdaR),Math.cos(lambdaR))*180/Math.PI; alpha=((alpha%360)+360)%360;
+  const g=((357.528+0.9856003*n)%360+360)%360*Math.PI/180;
+  const lambda=(Ld+1.915*Math.sin(g)+0.020*Math.sin(2*g))*Math.PI/180, eps=(23.439-0.0000004*n)*Math.PI/180;
+  const decl=Math.asin(Math.sin(eps)*Math.sin(lambda));
+  let alpha=Math.atan2(Math.cos(eps)*Math.sin(lambda),Math.cos(lambda))*180/Math.PI; alpha=(alpha%360+360)%360;
   let eqDeg=Ld-alpha; if(eqDeg>180)eqDeg-=360; if(eqDeg<-180)eqDeg+=360;
   const noon=720-4*lonDeg-eqDeg*4, latR=latDeg*Math.PI/180;
   const cosH=(Math.sin(-0.83*Math.PI/180)-Math.sin(latR)*Math.sin(decl))/(Math.cos(latR)*Math.cos(decl));
@@ -379,12 +286,10 @@ function solaire(date,latDeg,lonDeg){
   return {lever,coucher,midi:noon,eqMin:eqDeg*4};
 }
 const minuitUTC=d=>Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());
-const instUTC=(d,m)=>new Date(minuitUTC(d)+m*60000);
-const hhmm=d=>d?String(new Date(d).getHours()).padStart(2,'0')+':'+String(new Date(d).getMinutes()).padStart(2,'0'):'—';
+const hhmm=d=>d?pad(new Date(d).getHours())+':'+pad(new Date(d).getMinutes()):'—';
 const dateHeure=ms=>new Date(ms).toLocaleString('fr-FR',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
 
-/* ═══════════════════════ SOLSTICE (Meeus, Astronomical Algorithms ch. 27) ═══════════════════════
-   JDE moyen + 24 termes périodiques → précision ~1 min. ΔT (TT − UTC) ≈ 69 s pour 2015-2035. */
+/* ═══════════════════════ SOLSTICE (Meeus ch. 27, ±1 min) ═══════════════════════ */
 const SOL_TERMES=[[485,324.96,1934.136],[203,337.23,32964.467],[199,342.08,20.186],[182,27.85,445267.112],
   [156,73.14,45036.886],[136,171.52,22518.443],[77,222.54,65928.934],[74,296.72,3034.906],[70,243.58,9037.513],
   [58,119.81,33718.147],[52,297.17,150.678],[50,21.02,2281.226],[45,247.54,29929.562],[44,325.15,31555.956],
@@ -401,473 +306,566 @@ function solsticeUTC(annee,decembre){
   const S=SOL_TERMES.reduce((a,[A,B,C])=>a+A*Math.cos((B+C*T)*Math.PI/180),0);
   return (jde0+0.00001*S/dl-2440587.5)*86400000-DELTA_T_S*1000;
 }
-/* solstice d'hiver de l'hémisphère : décembre au nord, juin au sud — le dernier passé */
 function solsticeHiverActuel(t,lat){
   const dec=lat>=0, y=new Date(t).getUTCFullYear();
   let s=solsticeUTC(y,dec); if(s>t) s=solsticeUTC(y-1,dec);
   return s;
 }
-/* minuit UTC du jour civil-solaire LOCAL contenant ms, à la longitude lon */
 function jourLocal(ms,lon){const d=new Date(ms+lon/15*3600000);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());}
-/* instant du repère choisi (aube / midi vrai / exact) le jour local de ms */
 function instantRepere(ms,lat,lon,rep){
   if(rep==='exact') return ms;
   const j=jourLocal(ms,lon), s=solaire(new Date(j+43200000),lat,lon);
   if(rep==='aube'&&s.lever!=null) return j+s.lever*60000;
-  return j+s.midi*60000;                                  // midi vrai — ou nuit polaire sans aube
+  return j+s.midi*60000;
 }
 
 /* ═══════════════════════ MÉMOIRE ═══════════════════════ */
-const lis=k=>localStorage.getItem('omcvp.'+k), note=(k,v)=>{try{localStorage.setItem('omcvp.'+k,v)}catch(e){}};
+const lis=k=>{try{return localStorage.getItem('omcvp.'+k);}catch(e){return null;}};
+const note=(k,v)=>{try{localStorage.setItem('omcvp.'+k,v);}catch(e){}};
 const premierLancement=lis('lat')==null;
-let LAT=premierLancement?48.8566:+lis('lat'), LON=lis('lon')==null?2.3522:+lis('lon');   // position (GPS ou saisie)
+let LAT=premierLancement?48.8566:+lis('lat'), LON=lis('lon')==null?2.3522:+lis('lon');
 let REPERE=lis('repere')||'aube';
-let solsticeMs=0, ancreSol=0;                 // J0 universel : solstice d'hiver actuel, au repère choisi
-function calculerAncreSol(){
-  solsticeMs=solsticeHiverActuel(Date.now(),LAT);
-  ancreSol=instantRepere(solsticeMs,LAT,LON,REPERE);
-}
+let solsticeMs=0, ancreSol=0;
+function calculerAncreSol(){solsticeMs=solsticeHiverActuel(Date.now(),LAT);ancreSol=instantRepere(solsticeMs,LAT,LON,REPERE);}
 calculerAncreSol();
-let ancrePerso=+lis('perso')||0;              // J0 utilisateur (date × heure × lieu)
-let j0mode=lis('j0mode')||'sol';              // 'sol' | 'perso' — basculable pour comparer
+let ancrePerso=+lis('perso')||0;
+let j0mode=lis('j0mode')||'sol';
 if(j0mode==='perso'&&!ancrePerso) j0mode='sol';
-let ancre=j0mode==='perso'?ancrePerso:ancreSol;      // ancre active lue par etat()
-/* le solstice d'hiver ouvre la 4e saison du cycle (5/6, solstice → équinoxe) ;
-   un J0 personnel ouvre le cycle à sa première densité */
+let ancre=j0mode==='perso'?ancrePerso:ancreSol;
+/* le solstice d'hiver ouvre la saison 5/6 (solstice → équinoxe) ; un J0 perso ouvre le cycle à 11/10 */
 const SAISON_SOL=3;
 let decalSaison=j0mode==='perso'?0:SAISON_SOL;
 
-/* ═══════════════════════ HORLOGE VIRTUELLE (vitesse d'observation) ═══════════════════════ */
-const WARPS=[1,60,1000,20000,200000,2000000];
+/* ═══════════════════════ HORLOGE VIRTUELLE ═══════════════════════ */
+const WARPS=[1,60,1000,20000,200000];
 let warpIdx=0, vClock=Date.now(), lastReal=performance.now();
-function avancer(){const n=performance.now(); vClock+=(n-lastReal)*WARPS[warpIdx]; lastReal=n;}
+function avancer(){const n=performance.now();vClock+=(n-lastReal)*WARPS[warpIdx];lastReal=n;}
 
-/* ═══════════════════════ ÉTAT TEMPOREL DÉRIVÉ ═══════════════════════ */
-function etat(){ return etatCore(vClock, ancre, decalSaison); }
-function etatCore(t, anc, dec=0){
-  const solMs=OMCV.SOL_S*1000;                        // 2021,2 ms — RIGIDE
-  const totalSol=(t-anc)/solMs;                       // Solondes écoulées depuis ce J0
-  const solDay=((totalSol%OMCV.SOL_PAR_JOUR)+OMCV.SOL_PAR_JOUR)%OMCV.SOL_PAR_JOUR; // 0..38880
-  const omc=Math.floor(solDay/OMCV.SOL_PAR_OMC);      // 0..431
-  const solInOmc=solDay%OMCV.SOL_PAR_OMC;             // 0..90
-  const fSol=solDay%1;                                 // position DANS la Solônde [0,1)
-  /* quartz : 4 phases INÉGALES (densités) sommant à 1 — la Solônde, elle, reste rigide */
+/* ═══════════════════════ ÉTAT TEMPOREL ═══════════════════════ */
+function etatCore(t,anc,dec=0){
+  const totalSol=(t-anc)/(OMCV.SOL_S*1000);
+  const solDay=((totalSol%OMCV.SOL_PAR_JOUR)+OMCV.SOL_PAR_JOUR)%OMCV.SOL_PAR_JOUR;
+  const omc=Math.floor(solDay/OMCV.SOL_PAR_OMC), solInOmc=solDay%OMCV.SOL_PAR_OMC, fSol=solDay%1;
   const parts=OMCV.PARTS; let acc=0,q=0,phaseFrac=0;
-  for(let i=0;i<4;i++){ if(fSol<acc+parts[i]){q=i;phaseFrac=(fSol-acc)/parts[i];break;} acc+=parts[i]; }
-  const uniteDay=omc*OMCV.UNITE_PAR_OMC+Math.floor(solInOmc)*4+q;   // 0..155519 — le compte invariant
+  for(let i=0;i<4;i++){if(fSol<acc+parts[i]){q=i;phaseFrac=(fSol-acc)/parts[i];break;}acc+=parts[i];}
+  const uniteDay=omc*OMCV.SOL_PAR_OMC*4+Math.floor(solInOmc)*4+q;
   const totalDay=((totalSol/OMCV.SOL_PAR_JOUR)%OMCV.JOURS_AN+OMCV.JOURS_AN)%OMCV.JOURS_AN;
-  const jourAn=Math.floor(totalDay), si=(Math.floor(jourAn/(OMCV.JOURS_AN/4))+dec)%4; // saison = étiquette, pas une durée
+  const jourAn=Math.floor(totalDay), si=(Math.floor(jourAn/(OMCV.JOURS_AN/4))+dec)%4;
   return {omc,solInOmc,q,phaseFrac,uniteDay,jourAn,si,
-          fJour:solDay/OMCV.SOL_PAR_JOUR, fOmc:solInOmc/OMCV.SOL_PAR_OMC,
-          fSolo:fSol, fAn:(totalDay/OMCV.JOURS_AN+dec/4)%1};
+    fJour:solDay/OMCV.SOL_PAR_JOUR, fOmc:solInOmc/OMCV.SOL_PAR_OMC, fSolo:fSol,
+    fAn:(totalDay/OMCV.JOURS_AN+dec/4)%1};
 }
+const etat=()=>etatCore(vClock,ancre,decalSaison);
 
-/* ═══════════════════════ CADRAN 3D — projection & rendu ═══════════════════════ */
-const cv=$('omcv'), ctx=cv.getContext('2d');
-let W=0,H=0,DPR=Math.min(devicePixelRatio||1,2), U=1;   // U = unité monde en px
-function taille(){
-  const r=cv.parentElement.getBoundingClientRect();
-  W=r.width;H=r.height;
-  cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';
-  ctx.setTransform(DPR,0,0,DPR,0,0);
-  U=Math.min(W,H)*0.34*ZOOM;
+/* ═══════════════════════ RENDU 3D ═══════════════════════ */
+const canvas=$('gl');
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});}
+catch(e){$('erreur').style.display='flex';throw e;}
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.05;
+let QUALITE=lis('qualite')||'haute';
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(42,1,0.05,2000);
+scene.add(camera);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true;controls.dampingFactor=0.06;controls.enablePan=false;
+controls.rotateSpeed=0.55;controls.zoomSpeed=0.8;
+controls.autoRotate=lis('rot')!=='0';controls.autoRotateSpeed=0.35;
+
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.6,0.45,0.62);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+let ECLAT=lis('eclat')==null?1:+lis('eclat');
+
+/* ── outils ── */
+const col=(h,k=1)=>new THREE.Color(h).multiplyScalar(k);
+function texHalo(){
+  const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+  const g=x.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.18,'rgba(255,255,255,.55)');g.addColorStop(.45,'rgba(255,255,255,.12)');g.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle=g;x.fillRect(0,0,128,128);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
 }
-/* observateur : yaw (azimut 360°), pitch (élévation), zoom */
-let yaw=0, pitch=1.02, ZOOM=1, autoRot=false;
-const NEUTRE={yaw:0,pitch:1.02}, ZENITH={yaw:0,pitch:1.5533};
-const CAMD=3.0;
-function proj(x,y,z){
-  const cy=Math.cos(yaw),sy=Math.sin(yaw);
-  let X=x*cy+z*sy, Z1=-x*sy+z*cy, Y=y;
-  const cp=Math.cos(pitch),sp=Math.sin(pitch);
-  const Y2=Y*cp-Z1*sp, Z2=Y*sp+Z1*cp;
-  const s=CAMD/(CAMD-Z2);
-  return {x:W/2+X*U*s, y:H/2-Y2*U*s, s, z:Z2};
+const HALO=texHalo();
+function halo(couleur,taille,opa=1){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:HALO,color:couleur,transparent:true,opacity:opa,
+    blending:THREE.AdditiveBlending,depthWrite:false}));
+  s.scale.setScalar(taille);return s;
 }
-function anneau(R,yy,trace){                 // renvoie les points projetés d'un cercle (plan horizontal)
-  const pts=[];
-  for(let i=0;i<=96;i++){const a=i/96*Math.PI*2; pts.push(proj(R*Math.cos(a),yy,R*Math.sin(a)));}
-  if(trace){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));}
-  return pts;
+const NOISE=`
+vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
+vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}
+vec4 permute(vec4 x){return mod289(((x*34.)+1.)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1./6.,1./3.);const vec4 D=vec4(0.,.5,1.,2.);
+  vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.-g;vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.,i1.z,i2.z,1.))+i.y+vec4(0.,i1.y,i2.y,1.))+i.x+vec4(0.,i1.x,i2.x,1.));
+  float n_=.142857142857;vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.*floor(p*ns.z*ns.z);vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.*x_);
+  vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;vec4 h=1.-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.+1.;vec4 s1=floor(b1)*2.+1.;vec4 sh=-step(h,vec4(0.));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.);m=m*m;
+  return 42.*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
 }
-function pointSur(R,ang,yy){const a=ang*Math.PI*2-Math.PI/2;return proj(R*Math.cos(a),yy,R*Math.sin(a));}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*snoise(p);p*=2.03;a*=.5;}return s;}
+float hash(vec3 p){p=fract(p*vec3(443.897,441.423,437.195));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}
+`;
 
-/* flux : vraie double hélice (2 brins réciproques) + sphère shadée */
-let INTENSITE_FLUX=1, GLOW=1, PERF=0;
-const HELIX={turns:3, R:0.5, H:1.2, N:64};
-function hx(c){return [parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];}
-function colLerp(a,b,t){const pa=hx(a),pb=hx(b);
-  return 'rgb('+Math.round(pa[0]+(pb[0]-pa[0])*t)+','+Math.round(pa[1]+(pb[1]-pa[1])*t)+','+Math.round(pa[2]+(pb[2]-pa[2])*t)+')';}
+/* ═══════════ CIEL COSMIQUE : nébuleuse calculée une fois sur le GPU, puis plaquée sur une sphère ═══════════ */
+const CIELS={
+  omc:     {nom:'Nébuleuse Omc',  base:'#07041a',c:['#6a2fb0','#d0508f','#2a6fd0','#f2b25c'],seed:[1.7,4.2,9.1]},
+  aurore:  {nom:'Aurore boréale', base:'#020a12',c:['#1f9e7a','#3a6fd8','#7cc4ae','#c7f0a0'],seed:[8.3,2.2,5.5]},
+  abime:   {nom:'Abîme bleu',     base:'#01030c',c:['#123a8a','#2b6fd8','#5b2aa0','#8fb4de'],seed:[3.1,7.7,0.4]},
+  supernova:{nom:'Supernova',     base:'#0c0306',c:['#a8301e','#f2b25c','#e2799b','#ffd9a0'],seed:[6.6,1.1,3.9]},
+};
+let CIEL=CIELS[lis('ciel')]?lis('ciel'):'omc';
+let NEB=lis('neb')==null?1:+lis('neb');
+const rtCiel=new THREE.WebGLRenderTarget(3072,1536,{type:THREE.HalfFloatType,generateMipmaps:false,
+  minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,wrapS:THREE.RepeatWrapping});
+const bake={
+  scene:new THREE.Scene(), cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),
+  mat:new THREE.ShaderMaterial({
+    uniforms:{uBase:{value:new THREE.Color()},uC:{value:[new THREE.Color(),new THREE.Color(),new THREE.Color(),new THREE.Color()]},
+      uSeed:{value:new THREE.Vector3()},uDens:{value:1}},
+    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:NOISE+`
+      varying vec2 vUv;uniform vec3 uBase;uniform vec3 uC[4];uniform vec3 uSeed;uniform float uDens;
+      void main(){
+        float lon=(vUv.x-.5)*6.2831853, lat=(vUv.y-.5)*3.1415926;
+        vec3 d=vec3(cos(lat)*sin(lon),sin(lat),cos(lat)*cos(lon));
+        vec3 p=d*1.55+uSeed;
+        float n=fbm(p), m=fbm(p*1.7+vec3(5.2,1.3,2.8)+n*.9);
+        float axe=d.y*1.4+.35*d.x+.3*fbm(p*.6);
+        float bande=exp(-axe*axe*2.2);                               /* la voie lactée */
+        vec3 c=uBase;
+        c+=uC[0]*smoothstep(-.15,.75,m)*.42*uDens;
+        c+=uC[1]*smoothstep(.05,.95,n*m*1.6+.25)*.38*uDens;
+        c+=uC[2]*pow(max(0.,fbm(p*2.6+m*1.3)),2.)*1.1*uDens*(.35+bande);
+        c+=uC[3]*bande*.10*uDens+uC[3]*pow(max(0.,m),4.)*.6*uDens;
+        float poussiere=smoothstep(.15,.65,fbm(p*2.4+7.));
+        c*=1.-.55*poussiere*bande;
+        /* étoiles lointaines : trois tailles, couleurs chaudes et froides */
+        for(int k=0;k<3;k++){
+          float f=float(k);vec3 q=d*(220.+f*260.);vec3 ce=floor(q);float h=hash(ce+f*17.);
+          float seuil=.992+f*.0025;
+          float s=smoothstep(seuil,1.,h)*smoothstep(.5-f*.1,0.,length(fract(q)-.5));
+          vec3 teinte=mix(vec3(1.,.85,.7),vec3(.75,.85,1.),hash(ce+3.));
+          c+=teinte*s*(1.6-f*.4)*(.6+.8*bande);
+        }
+        gl_FragColor=vec4(c,1.);
+      }`,
+    depthTest:false,depthWrite:false}),
+};
+bake.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),bake.mat));
+function cuireCiel(){
+  const P=CIELS[CIEL];
+  bake.mat.uniforms.uBase.value.set(P.base);
+  P.c.forEach((h,i)=>bake.mat.uniforms.uC.value[i].set(h));
+  bake.mat.uniforms.uSeed.value.set(...P.seed);
+  bake.mat.uniforms.uDens.value=NEB;
+  const tm=renderer.toneMapping;renderer.toneMapping=THREE.NoToneMapping;
+  renderer.setRenderTarget(rtCiel);renderer.render(bake.scene,bake.cam);renderer.setRenderTarget(null);
+  renderer.toneMapping=tm;
+}
+const ciel=new THREE.Mesh(new THREE.SphereGeometry(900,64,32),new THREE.ShaderMaterial({
+  uniforms:{uTex:{value:rtCiel.texture},uExpo:{value:.85}},
+  vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`varying vec3 vD;uniform sampler2D uTex;uniform float uExpo;
+    void main(){vec3 d=normalize(vD);vec2 uv=vec2(atan(d.x,d.z)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.1415926+.5);
+      gl_FragColor=vec4(texture2D(uTex,uv).rgb*uExpo,1.);}`,
+  side:THREE.BackSide,depthWrite:false}));
+ciel.renderOrder=-10;
+scene.add(ciel);
 
-const R_SAISON=1.06, R_JOUR=0.82, R_CV=0.56, R_RESP=0.32;
-function dessiner(E){
-  ctx.clearRect(0,0,W,H);
-  ctx.lineJoin='round';ctx.lineCap='round';
-  const c0=proj(0,0,0);
-  const keys=[1,1.1,1.32,1.2,1.0];                       // trajectoire de respiration
-  const breathe=keys[E.q]+(keys[E.q+1]-keys[E.q])*E.phaseFrac;
-
-  /* ---- anneau des saisons (l'année, 4 arcs) ---- */
-  for(let s=0;s<4;s++){
-    ctx.beginPath();
-    for(let i=0;i<=24;i++){const a=(s/4+i/24/4)*Math.PI*2-Math.PI/2;
-      const p=proj(R_SAISON*Math.cos(a),0,R_SAISON*Math.sin(a)); i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);}
-    ctx.strokeStyle=DENS[s].col; ctx.globalAlpha=s===E.si?0.95:0.3;
-    ctx.lineWidth=s===E.si?6:3; ctx.stroke();
+/* étoiles proches en vraie profondeur (parallaxe) + poussières autour de l'horloge */
+function nuage(n,rMin,rMax,taille,teintes){
+  const pos=new Float32Array(n*3),c=new Float32Array(n*3),ph=new Float32Array(n),sz=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    const u=Math.random()*2-1,a=Math.random()*Math.PI*2,r=rMin+(rMax-rMin)*Math.pow(Math.random(),.7),s=Math.sqrt(1-u*u);
+    pos.set([r*s*Math.cos(a),r*u,r*s*Math.sin(a)],i*3);
+    const t=new THREE.Color(teintes[i%teintes.length]);c.set([t.r,t.g,t.b],i*3);
+    ph[i]=Math.random()*6.283;sz[i]=taille*(0.4+Math.random()*Math.random()*1.8);
   }
-  ctx.globalAlpha=1;
-  const pSun=pointSur(R_SAISON,E.fAn,0);
-  halo(pSun,15*pSun.s,'#f6d68c',0.9); disque(pSun,6*pSun.s,'#fff4d0');
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(c,3));
+  g.setAttribute('phase',new THREE.BufferAttribute(ph,1));g.setAttribute('taille',new THREE.BufferAttribute(sz,1));
+  const m=new THREE.ShaderMaterial({
+    uniforms:{uT:{value:0},uPx:{value:1},uOpa:{value:1}},
+    vertexShader:`attribute vec3 color;attribute float phase;attribute float taille;uniform float uT;uniform float uPx;
+      varying vec3 vC;varying float vA;
+      void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;
+        vA=.55+.45*sin(uT*1.3+phase*3.);vC=color;gl_PointSize=taille*uPx*(60./-mv.z);}`,
+    fragmentShader:`varying vec3 vC;varying float vA;uniform float uOpa;
+      void main(){vec2 p=gl_PointCoord-.5;float d=length(p);float a=smoothstep(.5,0.,d);a=a*a*vA*uOpa;
+        float croix=max(0.,1.-abs(p.x)*14.)*max(0.,1.-abs(p.y)*2.2)+max(0.,1.-abs(p.y)*14.)*max(0.,1.-abs(p.x)*2.2);
+        gl_FragColor=vec4(vC*(a*1.6+croix*.35*vA*uOpa),1.);}`,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+  return new THREE.Points(g,m);
+}
+const etoiles=nuage(2600,90,420,5.5,['#ffffff','#ffe4c4','#cfe0ff','#f6d68c','#ffd0e0']);
+const poussieres=nuage(420,3.2,14,2.2,['#f6d68c','#e2799b','#8fb4de','#7cc4ae','#c9b8e8']);
+scene.add(etoiles,poussieres);
+let ETO=lis('eto')==null?1:+lis('eto');
 
-  /* ---- trois anneaux concentriques (jour / Solônde / respiration) ---- */
-  [[R_JOUR,'rgba(246,214,140,.5)'],[R_CV,'rgba(201,184,232,.45)'],[R_RESP,'rgba(124,196,174,.4)']].forEach(([R,c])=>{
-    anneau(R,0,true); ctx.strokeStyle=c; ctx.lineWidth=1.4; ctx.globalAlpha=.75; ctx.stroke(); ctx.globalAlpha=1;
-  });
+/* image de fond personnelle : une toile au loin, attachée à la caméra (remplit l'écran) */
+const toile=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({depthWrite:false,toneMapped:false}));
+toile.position.z=-800;toile.visible=false;toile.renderOrder=-9;camera.add(toile);
+let imgAspect=1;
+function appliquerImage(url){
+  if(!url){toile.visible=false;ciel.visible=true;return;}
+  new THREE.TextureLoader().load(url,t=>{t.colorSpace=THREE.SRGBColorSpace;toile.material.map=t;toile.material.needsUpdate=true;
+    imgAspect=t.image.width/t.image.height;toile.visible=true;ciel.visible=false;cadrerToile();});
+}
+function cadrerToile(){
+  const h=2*800*Math.tan(camera.fov*Math.PI/360), w=h*camera.aspect;
+  if(w/h>imgAspect) toile.scale.set(w,w/imgAspect,1); else toile.scale.set(h*imgAspect,h,1);
+}
 
-  /* ---- vrais brins hélicoïdaux (double hélice réciproque) ---- */
-  if(INTENSITE_FLUX>0) dessinerBrins(E,breathe);
+/* ═══════════ L'HORLOGE : sphère armillaire de lumière ═══════════ */
+const horloge=new THREE.Group();scene.add(horloge);
 
-  /* ---- sphère centrale shadée : le centre fractal ---- */
-  dessinerSphere(c0,breathe);
-
-  /* ---- marqueurs sur les 3 anneaux + fil de lumière ---- */
-  const pJour=pointSur(R_JOUR,E.fJour,0);
-  const pCv=pointSur(R_CV,E.fOmc,0);
-  const pResp=pointSur(R_RESP,E.fSolo,0);
-  ctx.beginPath();ctx.moveTo(c0.x,c0.y);ctx.lineTo(pResp.x,pResp.y);ctx.lineTo(pCv.x,pCv.y);
-  ctx.lineTo(pJour.x,pJour.y);ctx.lineTo(pSun.x,pSun.y);
-  ctx.strokeStyle='rgba(246,214,140,.5)';ctx.lineWidth=1.3;ctx.stroke();
-  [[pJour,'#f6d68c',7],[pCv,'#c9b8e8',5.5],[pResp,DENS[E.q].col,5]].forEach(([p,c,r])=>{
-    halo(p,r*2.4*p.s,c,.6);disque(p,r*p.s,c);});
-
-  /* ---- phases-quartz : les 4 densités inégales DANS la Solônde (le quart qui respire) ---- */
-  if(phasesVisible){
-    let start=0;
-    for(let i=0;i<4;i++){
-      const p0=start, p1=start+OMCV.PARTS[i];
-      ctx.beginPath();
-      for(let k=0;k<=18;k++){const fr=p0+(p1-p0)*k/18;const pt=pointSur(R_RESP*1.14,fr,0);k?ctx.lineTo(pt.x,pt.y):ctx.moveTo(pt.x,pt.y);}
-      ctx.strokeStyle=DENS[i].col; ctx.globalAlpha=i===E.q?1:0.45; ctx.lineWidth=i===E.q?6:3; ctx.stroke();
-      start=p1;
+/* anneau lumineux : remplissage progressif ou segments colorés (saisons / phases du quartz) */
+const ringVS=`varying vec2 vP;varying vec3 vN;varying vec3 vV;
+  void main(){vP=position.xy;vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}`;
+const ringFS=`varying vec2 vP;varying vec3 vN;varying vec3 vV;
+  uniform float uProg;uniform vec3 uBase;uniform vec3 uFill;uniform float uMode;uniform vec4 uB;uniform vec3 uSeg[4];uniform float uActif;uniform float uT;
+  void main(){
+    float f=fract((1.5707963-atan(vP.y,vP.x))/6.2831853);           /* 0 en haut, sens horaire */
+    float rim=pow(1.-abs(dot(vN,vV)),1.6);
+    vec3 c;
+    if(uMode<.5){
+      float plein=step(f,uProg);
+      float tete=exp(-pow((uProg-f)*60.,2.));
+      float vague=.5+.5*sin(f*80.-uT*2.);
+      c=mix(uBase,uFill*(.75+.25*vague),plein)+uFill*tete*2.5;
+    }else{
+      int i=f<uB.x?0:f<uB.y?1:f<uB.z?2:3;
+      vec3 s=i==0?uSeg[0]:i==1?uSeg[1]:i==2?uSeg[2]:uSeg[3];
+      float on=float(i)==uActif?1.:.28;
+      float bord=min(min(abs(f-uB.x),abs(f-uB.y)),min(abs(f-uB.z),min(f,1.-f)));
+      c=s*on*(1.+.35*sin(uT*1.6))*(.8+.2*on)*smoothstep(0.,.006,bord);
+      c+=uFill*exp(-pow((uProg-f)*70.,2.))*2.;
     }
-    ctx.globalAlpha=1;
+    gl_FragColor=vec4(c*(.42+rim*.9),1.);
+  }`;
+function anneau(R,epais,opts){
+  const m=new THREE.ShaderMaterial({vertexShader:ringVS,fragmentShader:ringFS,uniforms:{
+    uProg:{value:0},uBase:{value:col(opts.base||'#8a7ab8',.3)},uFill:{value:col(opts.fill||'#f6d68c',.95)},
+    uMode:{value:opts.segments?1:0},uB:{value:new THREE.Vector4(.25,.5,.75,1)},
+    uSeg:{value:(opts.segments||DENS.map(d=>d.col)).map(h=>col(h,1.05))},uActif:{value:0},uT:{value:0}}});
+  return new THREE.Mesh(new THREE.TorusGeometry(R,epais,16,240),m);
+}
+/* graduations : petites lames en instanced mesh, qui s'allument au fil du temps */
+function graduations(R,n,longue,dirOut=1){
+  const geo=new THREE.BoxGeometry(1,1,1);
+  const mat=new THREE.MeshBasicMaterial({color:0xffffff});
+  const im=new THREE.InstancedMesh(geo,mat,n);
+  const o=new THREE.Object3D();
+  for(let i=0;i<n;i++){
+    const a=Math.PI/2-i/n*Math.PI*2, L=longue(i);
+    o.position.set(Math.cos(a)*(R+dirOut*(0.05+L/2)),Math.sin(a)*(R+dirOut*(0.05+L/2)),0);
+    o.rotation.set(0,0,a);o.scale.set(L,L>0.1?0.014:0.008,L>0.1?0.014:0.008);o.updateMatrix();im.setMatrixAt(i,o.matrix);
+    im.setColorAt(i,col('#5a4c80',.5));
   }
+  im.userData={n,dernier:-1};return im;
 }
-function disque(p,r,c,a=1){ctx.globalAlpha=a;ctx.fillStyle=c;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(.5,r),0,7);ctx.fill();ctx.globalAlpha=1;}
-function halo(p,r,c,a){const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,Math.max(1,r));
-  g.addColorStop(0,c);g.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=a;ctx.fillStyle=g;
-  ctx.beginPath();ctx.arc(p.x,p.y,Math.max(1,r),0,7);ctx.fill();ctx.globalAlpha=1;}
+function allumer(im,k,cOn,cOff){
+  if(im.userData.dernier===k) return;im.userData.dernier=k;
+  for(let i=0;i<im.userData.n;i++) im.setColorAt(i,i<=k?cOn:cOff);
+  im.instanceColor.needsUpdate=true;
+}
+/* perle lumineuse qui voyage sur un anneau */
+function perle(couleur,r,h){
+  const g=new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(r,24,16),new THREE.MeshBasicMaterial({color:col(couleur,1.6)})));
+  g.add(halo(col(couleur,1),h,.6));return g;
+}
+const surAnneau=(R,f,out)=>out.set(Math.cos(Math.PI/2-f*Math.PI*2)*R,Math.sin(Math.PI/2-f*Math.PI*2)*R,0);
 
-/* ---- vraie sphère shadée + wireframe (méridiens/parallèles), façon Chasphère ---- */
-function dessinerSphere(c0,breathe){
-  const Rw=R_RESP*0.62*breathe;            // rayon monde (respire)
-  const Rpx=Math.max(2,Rw*U*c0.s);         // rayon écran
-  /* glow externe */
-  ctx.save();ctx.globalCompositeOperation='lighter';
-  const gl=ctx.createRadialGradient(c0.x,c0.y,Rpx*0.6,c0.x,c0.y,Rpx*2.5*GLOW);
-  gl.addColorStop(0,'rgba(246,214,140,'+(0.5*GLOW)+')');gl.addColorStop(1,'rgba(226,169,79,0)');
-  ctx.fillStyle=gl;ctx.beginPath();ctx.arc(c0.x,c0.y,Rpx*2.5*GLOW,0,7);ctx.fill();ctx.restore();
-  /* corps shadé : lumière en haut-gauche, terminateur en bas-droite */
-  const lx=c0.x-Rpx*0.34, ly=c0.y-Rpx*0.4;
-  const g=ctx.createRadialGradient(lx,ly,Rpx*0.05,c0.x,c0.y,Rpx*1.06);
-  g.addColorStop(0,'#fff8e6');g.addColorStop(.35,'#f6d68c');g.addColorStop(.72,'#d99a3e');g.addColorStop(1,'#4e3410');
-  ctx.fillStyle=g;ctx.beginPath();ctx.arc(c0.x,c0.y,Rpx,0,7);ctx.fill();
-  /* wireframe clippé au disque : la sphère respire son propre spin */
-  ctx.save();ctx.beginPath();ctx.arc(c0.x,c0.y,Rpx,0,7);ctx.clip();
-  const spin=PERF*0.0003;
-  ctx.strokeStyle='rgba(255,244,208,.26)';ctx.lineWidth=.7;
-  for(let m=0;m<6;m++){const phi=m/6*Math.PI+spin; ctx.beginPath();let f=true;
-    for(let i=0;i<=40;i++){const th=i/40*Math.PI*2;
-      const p=proj(Rw*Math.sin(th)*Math.cos(phi),Rw*Math.cos(th),Rw*Math.sin(th)*Math.sin(phi));
-      f?(ctx.moveTo(p.x,p.y),f=false):ctx.lineTo(p.x,p.y);}
-    ctx.stroke();}
-  for(let ri=1;ri<6;ri++){const phi=ri/6*Math.PI, yr=Rw*Math.cos(phi), rr=Rw*Math.sin(phi);
-    ctx.beginPath();let f=true;
-    for(let i=0;i<=40;i++){const th=i/40*Math.PI*2;const p=proj(rr*Math.cos(th),yr,rr*Math.sin(th));
-      f?(ctx.moveTo(p.x,p.y),f=false):ctx.lineTo(p.x,p.y);}
-    ctx.stroke();}
-  ctx.restore();
-  /* rim light */
-  ctx.save();ctx.globalCompositeOperation='lighter';
-  const rg=ctx.createRadialGradient(c0.x,c0.y,Rpx*0.82,c0.x,c0.y,Rpx*1.04);
-  rg.addColorStop(0,'rgba(255,240,200,0)');rg.addColorStop(1,'rgba(255,240,200,.45)');
-  ctx.fillStyle=rg;ctx.beginPath();ctx.arc(c0.x,c0.y,Rpx*1.04,0,7);ctx.fill();ctx.restore();
-  /* anneaux du centre fractal : plus grand (expansion) / plus petit (contraction) */
-  ctx.strokeStyle='rgba(255,244,208,.4)';ctx.lineWidth=1.2;
-  ctx.beginPath();ctx.arc(c0.x,c0.y,Rpx*1.5,0,7);ctx.stroke();
-  ctx.strokeStyle='rgba(143,180,222,.45)';ctx.beginPath();ctx.arc(c0.x,c0.y,Rpx*0.66,0,7);ctx.stroke();
-}
+/* — 1. l'année : horizontale, 4 saisons — */
+const R_AN=2.55, R_JOUR=2.0, R_OMC=1.48, R_QZ=1.0;
+const gAn=new THREE.Group();gAn.rotation.x=-Math.PI/2;horloge.add(gAn);
+const anAn=anneau(R_AN,0.022,{segments:DENS.map(d=>d.col),fill:'#fff1c4'});gAn.add(anAn);
+const pSoleil=perle('#ffd98a',0.075,0.9);gAn.add(pSoleil);
+const gradAn=graduations(R_AN,108,i=>i%27===0?0.16:0.05,-1);gAn.add(gradAn);
 
-/* ---- double hélice : brin A (expansions) et brin B (contractions), réciproques ---- */
-function dessinerBrins(E,breathe){
-  const spin=PERF*0.0004+E.fSolo*Math.PI*2;
-  ctx.globalCompositeOperation='lighter';
-  for(let strand=0;strand<2;strand++){
-    const c1=strand===0?DENS[0].col:DENS[2].col, c2=strand===0?DENS[1].col:DENS[3].col;
-    let prev=null;
-    for(let i=0;i<=HELIX.N;i++){
-      const t=i/HELIX.N;
-      const ang=t*Math.PI*2*HELIX.turns+spin+strand*Math.PI;
-      const rr=HELIX.R*(0.55+0.45*breathe)*(0.55+0.45*Math.sin(t*Math.PI));
-      const p=proj(rr*Math.cos(ang),(t-0.5)*HELIX.H,rr*Math.sin(ang));
-      if(prev){ ctx.strokeStyle=colLerp(c1,c2,t);
-        ctx.globalAlpha=INTENSITE_FLUX*0.55*Math.max(.12,p.s-.35);
-        ctx.lineWidth=Math.max(.6,1.7*p.s*INTENSITE_FLUX);
-        ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(p.x,p.y);ctx.stroke(); }
-      prev=p;
-    }
-    const bt=(E.fOmc+strand*0.5)%1;                       // perle voyageuse
-    const ba=bt*Math.PI*2*HELIX.turns+spin+strand*Math.PI;
-    const brr=HELIX.R*(0.55+0.45*breathe)*(0.55+0.45*Math.sin(bt*Math.PI));
-    const bp=proj(brr*Math.cos(ba),(bt-0.5)*HELIX.H,brr*Math.sin(ba));
-    halo(bp,7*bp.s,c2,0.5);disque(bp,2.6*bp.s,c2,0.9);
-  }
-  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+/* — 2. le jour : 432 Omc, incliné de 23,44° (l'axe de la Terre) — */
+const gJour=new THREE.Group();gJour.rotation.set(-Math.PI/2+23.44*Math.PI/180,0,0);horloge.add(gJour);
+const anJour=anneau(R_JOUR,0.016,{fill:'#f6d68c'});gJour.add(anJour);
+const gradJour=graduations(R_JOUR,432,i=>i%36===0?0.2:i%9===0?0.09:0.045,1);gJour.add(gradJour);
+const pJour=perle('#f6d68c',0.06,0.7);gJour.add(pJour);
+/* étiquettes 0, 36, 72 … autour du jour */
+function etiquette(txt,taille=0.2){
+  const c=document.createElement('canvas');c.width=128;c.height=64;const x=c.getContext('2d');
+  x.font='600 34px Nunito, Segoe UI, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#f6d68c';x.fillText(txt,64,34);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,opacity:.75,depthWrite:false}));
+  s.scale.set(taille*2,taille,1);return s;
 }
+for(let k=0;k<12;k++){const e=etiquette(String(k*36),0.17);surAnneau(R_JOUR+0.42,k/12,e.position);gJour.add(e);}
 
-/* ---- ciel : nébuleuse cosmique (blobs) + étoiles + rayons ---- */
-const ciel=$('ciel'), cctx=ciel.getContext('2d');
-let CW=0,CH=0,nebula=[],stars=[];
-function hexA(c,a){const p=hx(c);return 'rgba('+p[0]+','+p[1]+','+p[2]+','+a+')';}
-function cielTaille(){
-  CW=innerWidth;CH=innerHeight;
-  ciel.width=CW*DPR;ciel.height=CH*DPR;ciel.style.width=CW+'px';ciel.style.height=CH+'px';
-  cctx.setTransform(DPR,0,0,DPR,0,0);
-  if(!nebula.length){
-    const NB=[['#7b3fb0','#c05bd0'],['#2a4a8a','#4a8fe8'],['#8a2a5a','#e2799b'],
-             ['#2a6a5a','#7cc4ae'],['#6a4a1a','#f2b25c'],['#3a2a7a','#8855ff']];
-    nebula=Array.from({length:7},(_,i)=>({x:Math.random()*CW,y:Math.random()*CH,r:170+Math.random()*280,
-      dx:(Math.random()-.5)*.07,dy:(Math.random()-.5)*.05,pw:Math.random()*6.28,c:NB[i%NB.length]}));
-    stars=Array.from({length:120},()=>({x:Math.random()*CW,y:Math.random()*CH,r:Math.random()*1.3+.2,tw:Math.random()*6.28,sp:.008+Math.random()*.03}));
-  }
-}
-function dessinerCiel(){
-  cctx.clearRect(0,0,CW,CH);
-  const amb=document.documentElement.dataset.ambiance||'cosmos';
-  const neb=amb==='aurore'?0.05:amb==='nuit'?0.05:0.13, starA=amb==='aurore'?0.3:1;
-  cctx.globalCompositeOperation='lighter';
-  nebula.forEach(n=>{ n.x+=n.dx;n.y+=n.dy;n.pw+=.006;
-    if(n.x<-320)n.x=CW+200;if(n.x>CW+320)n.x=-200;if(n.y<-320)n.y=CH+200;if(n.y>CH+320)n.y=-200;
-    const rr=n.r*(1+.06*Math.sin(n.pw));
-    const g=cctx.createRadialGradient(n.x,n.y,0,n.x,n.y,rr);
-    g.addColorStop(0,hexA(n.c[1],neb));g.addColorStop(.45,hexA(n.c[0],neb*0.55));g.addColorStop(1,hexA(n.c[0],0));
-    cctx.fillStyle=g;cctx.beginPath();cctx.arc(n.x,n.y,rr,0,7);cctx.fill(); });
-  cctx.globalCompositeOperation='source-over';
-  stars.forEach(s=>{ s.tw+=s.sp;cctx.globalAlpha=(.2+.7*Math.abs(Math.sin(s.tw)))*starA;
-    cctx.fillStyle='#eef0ff';cctx.beginPath();cctx.arc(s.x,s.y,s.r,0,7);cctx.fill(); });
-  cctx.globalAlpha=1;
-  if(Math.random()<.005){ const x=Math.random()*CW,y=Math.random()*CH,len=70+Math.random()*130,an=Math.random()*6.28;
-    const g=cctx.createLinearGradient(x,y,x+Math.cos(an)*len,y+Math.sin(an)*len);
-    g.addColorStop(0,'rgba(200,220,255,0)');g.addColorStop(.5,'rgba(210,225,255,.5)');g.addColorStop(1,'rgba(200,220,255,0)');
-    cctx.strokeStyle=g;cctx.lineWidth=1;cctx.beginPath();cctx.moveTo(x,y);cctx.lineTo(x+Math.cos(an)*len,y+Math.sin(an)*len);cctx.stroke(); }
-}
+/* — 3. l'Omc : 90 Solôndes — */
+const gOmc=new THREE.Group();gOmc.rotation.set(0,0.0,0);horloge.add(gOmc);
+const anOmc=anneau(R_OMC,0.013,{fill:'#c9b8e8'});gOmc.add(anOmc);
+const gradOmc=graduations(R_OMC,90,i=>i%10===0?0.13:0.05,1);gOmc.add(gradOmc);
+const pOmc=perle('#d8c8ff',0.05,0.55);gOmc.add(pOmc);
 
-/* ═══════════════════════ HUD ═══════════════════════ */
-let phasesVisible=false;
-function majHud(E){
-  $('h-saison').textContent=DENS[E.si].r;
-  $('h-saison-l').textContent=DENS[E.si].nom.split(' ')[0].toLowerCase()+' · j'+(E.jourAn+1)+'/432';
-  $('h-omc').textContent=E.omc;
-  $('h-cv').textContent=Math.floor(E.solInOmc);         // Solônde dans l'Omc / 90
-  $('h-sol').textContent=fmt(E.uniteDay,0);             // unité / 155 520 — le compte invariant
-  $('h-unite').textContent=DENS[E.q].r;                 // phase active (le quart qui respire)
-  $('h-unite').style.color=DENS[E.q].col;
-  // civil
-  const d=new Date();
-  const civ=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
-  let tail=' · jour OmcV = '+fmt(OMCV.UNITE_PAR_JOUR,0)+' unités';
-  const nb=Math.floor((Date.now()-ancre)/(OMCV.JOUR_S*1000));
-  tail=(j0mode==='perso'?' · ✿ J0 perso':' · ❄ solstice')+' · OmcV n°'+fmt(nb+1,0);
-  $('civil').textContent=civ+' civil'+tail;
-}
+/* — 4. le quartz : 4 phases inégales d'une Solônde, gyroscope — */
+const gQz=new THREE.Group();horloge.add(gQz);
+const anQz=anneau(R_QZ,0.03,{segments:DENS.map(d=>d.col),fill:'#ffffff'});gQz.add(anQz);
+const pQz=perle('#ffffff',0.045,0.5);gQz.add(pQz);
 
-/* ═══════════════════════ BOUCLE ═══════════════════════ */
-let themeTick=0;
+/* — le cœur : la Solônde, plasma doré qui respire — */
+const coeurMat=new THREE.ShaderMaterial({
+  uniforms:{uT:{value:0},uC:{value:col('#f2b25c',1)},uRespir:{value:1}},
+  vertexShader:NOISE+`varying vec3 vN;varying vec3 vV;varying vec3 vP;uniform float uT;
+    void main(){vP=position;vec3 p=position*(1.+.05*snoise(position*2.2+uT*.35));
+      vec4 mv=modelViewMatrix*vec4(p,1.);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:NOISE+`varying vec3 vN;varying vec3 vV;varying vec3 vP;uniform float uT;uniform vec3 uC;
+    void main(){
+      float n=fbm(vP*2.4+vec3(0.,uT*.18,uT*.11));float m=fbm(vP*5.+n*1.4-uT*.1);
+      float fr=pow(1.-max(dot(vN,vV),0.),2.2);
+      vec3 c=mix(vec3(1.,.55,.18),vec3(1.,.93,.75),smoothstep(-.3,.6,n))*(1.2+1.2*smoothstep(.2,.8,m));
+      c=mix(c,uC*1.2,.4)+vec3(1.,.8,.55)*fr*1.4;
+      gl_FragColor=vec4(c*.55,1.);}`});
+const coeur=new THREE.Mesh(new THREE.SphereGeometry(0.42,96,64),coeurMat);horloge.add(coeur);
+const couronne=halo(col('#ffcf80',1),2.4,.22);horloge.add(couronne);
+const auraPhase=halo(col('#f2b25c',1),1.6,.32);horloge.add(auraPhase);
+
+/* — double hélice de particules qui traverse le cœur — */
+const NH=360;
+const helice=(()=>{
+  const pos=new Float32Array(NH*3),c=new Float32Array(NH*3),ph=new Float32Array(NH),sz=new Float32Array(NH);
+  for(let i=0;i<NH;i++){ph[i]=i/NH;sz[i]=1.2+Math.random()*1.4;const d=DENS[(i%2)*2+((i/NH*4)|0)%2];const t=new THREE.Color(d.col);c.set([t.r,t.g,t.b],i*3);}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(c,3));
+  g.setAttribute('phase',new THREE.BufferAttribute(ph,1));g.setAttribute('taille',new THREE.BufferAttribute(sz,1));
+  const m=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uPx:{value:1},uOpa:{value:1},uRespir:{value:1}},
+    vertexShader:`attribute vec3 color;attribute float phase;attribute float taille;uniform float uT;uniform float uPx;uniform float uRespir;
+      varying vec3 vC;varying float vA;
+      void main(){
+        float brin=mod(float(gl_VertexID),2.);float t=fract(phase+uT*.035);
+        float y=(t-.5)*4.4;float ang=t*6.2831853*3.+brin*3.1415926+uT*.4;
+        float r=(.18+.55*sin(t*3.1415926))*uRespir;
+        vec4 mv=modelViewMatrix*vec4(cos(ang)*r,y,sin(ang)*r,1.);gl_Position=projectionMatrix*mv;
+        vA=sin(t*3.1415926);vC=color;gl_PointSize=taille*uPx*(14./-mv.z);}`,
+    fragmentShader:`varying vec3 vC;varying float vA;uniform float uOpa;
+      void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,0.,d);gl_FragColor=vec4(vC*a*a*vA*1.3*uOpa,1.);}`,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+  const p=new THREE.Points(g,m);p.frustumCulled=false;return p;
+})();
+horloge.add(helice);
+
+/* — fils de lumière : du cœur vers chaque perle — */
+const filGeo=new THREE.BufferGeometry();filGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(5*3),3));
+const fil=new THREE.Line(filGeo,new THREE.LineBasicMaterial({color:col('#f6d68c',.8),transparent:true,opacity:.3,blending:THREE.AdditiveBlending,depthWrite:false}));
+fil.frustumCulled=false;horloge.add(fil);
+
+/* ═══════════ CAMÉRA : mode centré, cadrage selon l'écran ═══════════ */
+const VUE_ORIGINE=new THREE.Vector3(0.0,0.42,1).normalize();
+let distOrigine=8;
+function redim(){
+  const w=innerWidth,h=innerHeight,eco=QUALITE==='eco';
+  const dpr=Math.min(devicePixelRatio||1,eco?1.25:2);
+  renderer.setPixelRatio(dpr);renderer.setSize(w,h,false);composer.setPixelRatio(dpr);composer.setSize(w,h);
+  bloom.resolution.set(w*(eco?.35:.5),h*(eco?.35:.5));
+  camera.aspect=w/h;camera.updateProjectionMatrix();
+  /* la place libre entre le haut et la lecture du bas : on y loge l'horloge entière */
+  const vfov=camera.fov*Math.PI/180, hfov=2*Math.atan(Math.tan(vfov/2)*camera.aspect);
+  const rayon=2.7, utileV=0.7;
+  distOrigine=Math.max(rayon/Math.sin(hfov/2*0.98),rayon/Math.sin(vfov/2*utileV));
+  controls.minDistance=distOrigine*0.35;controls.maxDistance=distOrigine*2.2;
+  /* l'horloge un peu au-dessus du centre, pour laisser la lecture en bas */
+  camera.setViewOffset(w,h,0,document.body.classList.contains('immersif')?0:h*0.06,w,h);
+  cadrerToile();
+  [etoiles,poussieres,helice].forEach(p=>p.material.uniforms.uPx.value=dpr);
+}
+function vueOrigine(){camera.position.copy(VUE_ORIGINE).multiplyScalar(distOrigine);controls.target.set(0,0,0);controls.update();}
+function vueDe(v){const d=camera.position.length();camera.position.copy(v).normalize().multiplyScalar(d);controls.update();}
+
+/* ═══════════ ANIMATION ═══════════ */
+const tmp=new THREE.Vector3(), w1=new THREE.Vector3(), w2=new THREE.Vector3(), w3=new THREE.Vector3(), w4=new THREE.Vector3();
+const C_ON=col('#f6d68c',.75), C_OFF=col('#4a3f70',.4), C_ON2=col('#d8c8ff',.75), C_SAIS=DENS.map(d=>col(d.col,.85));
+let t0=performance.now();
+function majAnneaux(E,T){
+  const P=OMCV.PARTS;
+  anQz.material.uniforms.uB.value.set(P[0],P[0]+P[1],P[0]+P[1]+P[2],1);
+  [anAn,anJour,anOmc,anQz].forEach(a=>a.material.uniforms.uT.value=T);
+  anAn.material.uniforms.uProg.value=E.fAn; anAn.material.uniforms.uActif.value=E.si;
+  anJour.material.uniforms.uProg.value=E.fJour;
+  anOmc.material.uniforms.uProg.value=E.fOmc;
+  anQz.material.uniforms.uProg.value=E.fSolo; anQz.material.uniforms.uActif.value=E.q;
+  surAnneau(R_AN,E.fAn,pSoleil.position);
+  surAnneau(R_JOUR,E.fJour,pJour.position);
+  surAnneau(R_OMC,E.fOmc,pOmc.position);
+  surAnneau(R_QZ,E.fSolo,pQz.position);
+  allumer(gradJour,E.omc,C_ON,C_OFF);
+  allumer(gradOmc,Math.floor(E.solInOmc),C_ON2,C_OFF);
+  allumer(gradAn,Math.floor(E.fAn*108),C_SAIS[E.si],C_OFF);
+}
 function boucle(){
-  avancer(); PERF=performance.now();
-  if(autoRot) yaw+=0.0032;
-  const E=etat();
-  dessinerCiel();
-  dessiner(E); majHud(E);
-  if(++themeTick%30===0) majTheme();
   requestAnimationFrame(boucle);
+  avancer();
+  const T=(performance.now()-t0)/1000, E=etat();
+  /* respiration du quartz : expansion puis contraction, une fois par Solônde */
+  const keys=[1,1.08,1.2,1.1,1.0], respir=keys[E.q]+(keys[E.q+1]-keys[E.q])*E.phaseFrac;
+  coeur.scale.setScalar(respir);
+  coeurMat.uniforms.uT.value=T;coeurMat.uniforms.uC.value.set(DENS[E.q].col);
+  couronne.scale.setScalar(2.4*respir);auraPhase.material.color.set(DENS[E.q].col);auraPhase.scale.setScalar(1.6+0.5*(respir-1)*4);
+  helice.material.uniforms.uT.value=T;helice.material.uniforms.uRespir.value=respir;
+  /* le gyroscope : les anneaux intérieurs tournent doucement dans leurs plans */
+  gOmc.rotation.set(Math.sin(T*0.05)*0.35+0.5, T*0.06, 0);
+  gQz.rotation.set(Math.PI/2*0.55+Math.sin(T*0.07)*0.25, -T*0.09, Math.PI/5);
+  majAnneaux(E,T);
+  /* fils : cœur → quartz → Omc → jour → soleil */
+  pQz.getWorldPosition(w1);pOmc.getWorldPosition(w2);pJour.getWorldPosition(w3);pSoleil.getWorldPosition(w4);
+  const a=filGeo.attributes.position;a.setXYZ(0,0,0,0);a.setXYZ(1,w1.x,w1.y,w1.z);a.setXYZ(2,w2.x,w2.y,w2.z);a.setXYZ(3,w3.x,w3.y,w3.z);a.setXYZ(4,w4.x,w4.y,w4.z);a.needsUpdate=true;
+  etoiles.material.uniforms.uT.value=T;poussieres.material.uniforms.uT.value=T;
+  poussieres.rotation.y=T*0.004;
+  bloom.strength=0.6*ECLAT;
+  controls.update();
+  composer.render();
+  if(((T*10)|0)%3===0) majLecture(E);
 }
 
-/* ═══════════════════════ NAVIGATION OBSERVATEUR ═══════════════════════ */
-const scene=$('scene');
-let drag=false,px=0,py=0;
-scene.addEventListener('pointerdown',e=>{drag=true;px=e.clientX;py=e.clientY;autoRot=false;$('obs-rot').classList.remove('actif');scene.classList.add('grab');scene.setPointerCapture(e.pointerId);});
-scene.addEventListener('pointermove',e=>{if(!drag)return;
-  yaw+=(e.clientX-px)*0.008; pitch=Math.max(0.08,Math.min(1.556,pitch-(e.clientY-py)*0.006));
-  px=e.clientX;py=e.clientY;});
-scene.addEventListener('pointerup',e=>{drag=false;scene.classList.remove('grab');});
-scene.addEventListener('wheel',e=>{e.preventDefault();ZOOM=Math.max(.55,Math.min(2.2,ZOOM-e.deltaY*0.0011));$('zoom').value=Math.round(ZOOM*100);$('zoom-val').textContent=Math.round(ZOOM*100)+'%';taille();},{passive:false});
-// pinch
-let pd=0;
-scene.addEventListener('touchmove',e=>{if(e.touches.length===2){const dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;const d=Math.hypot(dx,dy);if(pd)ZOOM=Math.max(.55,Math.min(2.2,ZOOM*(d/pd)));pd=d;taille();e.preventDefault();}},{passive:false});
-scene.addEventListener('touchend',()=>pd=0);
+/* ═══════════ LECTURE ═══════════ */
+const QNOMS=DENS.map(d=>d.r);
+function majLecture(E){
+  $('l-omc').firstChild.nodeValue=E.omc;
+  $('l-sol').textContent=Math.floor(E.solInOmc);
+  $('l-q').textContent='quartz '+QNOMS[E.q];$('l-q-c').style.color=$('l-q-c').style.background=DENS[E.q].col;
+  $('l-s').textContent=DENS[E.si].r+' · jour '+(E.jourAn+1)+'/432';$('l-s-c').style.color=$('l-s-c').style.background=DENS[E.si].col;
+  const d=new Date(vClock), nb=Math.floor((vClock-ancre)/(OMCV.JOUR_S*1000))+1;
+  $('civil').textContent=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+' civil · '+
+    (j0mode==='perso'?'✿ mon J0':'❄ solstice')+' · OmcV n° '+fmt(nb);
+}
 
-function vue(o){yaw=o.yaw;pitch=o.pitch;}
-$('obs-reset').onclick=$('o-reset').onclick=()=>vue(NEUTRE);
-$('obs-haut').onclick=$('o-haut').onclick=()=>vue(ZENITH);
-function toggleRot(){autoRot=!autoRot;$('obs-rot').classList.toggle('actif',autoRot);}
-$('obs-rot').onclick=$('o-rot').onclick=toggleRot;
-
-/* ═══════════════════════ MENU ═══════════════════════ */
-const menu=$('menu');
-function ouvrir(t){menu.classList.add('ouvert'); if(t)onglet(t);}
-$('obs-menu').onclick=()=>ouvrir();
-$('fermer').onclick=()=>menu.classList.remove('ouvert');
+/* ═══════════ INTERFACE ═══════════ */
+const feuille=$('feuille'), voile=$('voile');
+function ouvrir(t){feuille.classList.add('ouvert');voile.classList.add('ouvert');if(t)onglet(t);}
+function fermer(){feuille.classList.remove('ouvert');voile.classList.remove('ouvert');}
 function onglet(t){document.querySelectorAll('.ong').forEach(o=>o.classList.toggle('actif',o.dataset.t===t));
   document.querySelectorAll('.pan').forEach(p=>p.classList.toggle('actif',p.dataset.p===t));}
 document.querySelectorAll('.ong').forEach(o=>o.onclick=()=>onglet(o.dataset.t));
-$('b-densites').onclick=()=>ouvrir('dens');
+$('b-reglages').onclick=()=>ouvrir();voile.onclick=fermer;$('fermer').onclick=fermer;
+let yDebut=null;
+$('poignee').parentElement.addEventListener('touchstart',e=>{if(e.target.closest('#panneaux'))return;yDebut=e.touches[0].clientY;},{passive:true});
+$('poignee').parentElement.addEventListener('touchend',e=>{if(yDebut!=null&&e.changedTouches[0].clientY-yDebut>60)fermer();yDebut=null;});
 $('b-cadran').onclick=()=>{location.href='cadran.html';};
-$('b-j0').onclick=()=>ouvrir('j0');
-$('b-phases').onclick=()=>{phasesVisible=!phasesVisible;$('b-phases').classList.toggle('actif',phasesVisible);};
-$('b-vitesse').onclick=()=>{warpIdx=(warpIdx+1)%WARPS.length;const w=WARPS[warpIdx];const lbl='×'+(w>=1000?fmt(w):w);$('b-vitesse').textContent='⏩ '+lbl;$('warp').value=warpIdx;$('warp-val').textContent=lbl;};
+function lblVitesse(){const w=WARPS[warpIdx];$('b-vitesse').textContent='⏩ ×'+fmt(w);$('b-vitesse').classList.toggle('actif',w>1);}
+$('b-vitesse').onclick=()=>{warpIdx=(warpIdx+1)%WARPS.length;if(warpIdx===0)vClock=Date.now();lblVitesse();};
+function immersif(on){document.body.classList.toggle('immersif',on);redim();}
+$('b-immersif').onclick=$('v-immersif').onclick=()=>{fermer();immersif(true);};
+$('sortie').onclick=()=>immersif(false);
 
-/* ═══════════════════════ CRÉATEUR — le modèle n'est pas figé ═══════════════════════ */
-const DEF=[[11,10],[6,5],[10,11],[5,6]];
-function heures(s){const h=s/3600;return Math.floor(h)+'h'+fmt((h-Math.floor(h))*60,1).replace('.',',');}
-function refreshDens(){
-  const t=$('table-dens');t.innerHTML='';
-  DENS.forEach(d=>{const tr=document.createElement('tr');
-    tr.innerHTML='<td><span class="pastille" style="background:'+d.col+'"></span><b>'+d.r+'</b></td>'+
-      '<td>'+d.nom+'</td><td style="text-align:right;color:var(--texte-doux)">'+d.v.toFixed(3).replace('.',',')+'</td>';
-    t.appendChild(tr);});
-  $('veri-dens').innerHTML='Produit = <b>'+OMCV.PRODUIT.toFixed(4).replace('.',',')+'</b> → retour au centre · '+
-    'Somme = <b>'+OMCV.SOMME.toFixed(4).replace('.',',')+'</b>.<br>Le quartz respire, la Solônde reste '+
-    '<b>'+OMCV.SOL_S.toFixed(4).replace('.',',')+' s</b> rigide.<br>'+
-    '1 jour = <b>'+fmt(OMCV.UNITE_PAR_JOUR,0)+' unités</b> = '+fmt(OMCV.SOL_PAR_JOUR,0)+' Solondes = '+OMCV.OMC_PAR_JOUR+' Omc ≈ '+heures(OMCV.JOUR_S)+'.';
-  const out=$('crea-out');
-  if(out) out.innerHTML='Solônde = <b>'+OMCV.SOL_S.toFixed(4).replace('.',',')+' s</b> (rigide)<br>'+
-    'unités/jour = <b>'+fmt(OMCV.UNITE_PAR_JOUR,0)+'</b> ('+OMCV.UNITE_PAR_OMC+' × '+OMCV.OMC_PAR_JOUR+') · jour ≈ <b>'+heures(OMCV.JOUR_S)+'</b><br>'+
-    'produit des densités = <b>'+OMCV.PRODUIT.toFixed(3).replace('.',',')+'</b>';
+/* vue */
+function majRot(){$('v-rot').classList.toggle('actif',controls.autoRotate);}
+$('v-rot').onclick=()=>{controls.autoRotate=!controls.autoRotate;note('rot',controls.autoRotate?'1':'0');majRot();};
+$('v-face').onclick=()=>{vueDe(new THREE.Vector3(0,0.12,1));};
+$('v-dessus').onclick=()=>{vueDe(new THREE.Vector3(0,1,0.001));};
+let dernierTap=0;
+canvas.addEventListener('pointerup',()=>{const n=performance.now();if(n-dernierTap<300)vueOrigine();dernierTap=n;});
+$('eclat').value=Math.round(ECLAT*100);$('eclat-val').textContent=Math.round(ECLAT*100)+'%';
+$('eclat').oninput=e=>{ECLAT=e.target.value/100;$('eclat-val').textContent=e.target.value+'%';note('eclat',ECLAT);};
+$('qualite').value=QUALITE;$('qualite').onchange=e=>{QUALITE=e.target.value;note('qualite',QUALITE);redim();};
+
+/* fond cosmique */
+function construireFonds(){
+  const box=$('fonds');box.innerHTML='';
+  Object.entries(CIELS).forEach(([k,P])=>{
+    const b=document.createElement('button');b.className='fond'+(k===CIEL&&!lis('img')?' actif':'');b.textContent=P.nom;
+    b.style.background='radial-gradient(circle at 30% 30%,'+P.c[1]+'88,transparent 60%),radial-gradient(circle at 75% 65%,'+P.c[0]+'aa,transparent 55%),radial-gradient(circle at 60% 20%,'+P.c[3]+'66,transparent 40%),'+P.base;
+    b.onclick=()=>{CIEL=k;note('ciel',k);note('img','');appliquerImage(null);cuireCiel();construireFonds();};
+    box.appendChild(b);});
 }
-function persistModele(){try{note('modele',JSON.stringify({r:DENS.map(x=>x.r),demi:OMCV.DEMI,spo:OMCV.SOL_PAR_OMC,opj:OMCV.OMC_PAR_JOUR,ja:OMCV.JOURS_AN}));}catch(e){}}
-function buildCreateur(){
-  const box=$('crea-dens');box.innerHTML='';
-  DENS.forEach((d,i)=>{const row=document.createElement('div');row.className='crea-row';
-    row.innerHTML='<span class="pastille" style="background:'+d.col+'"></span><span class="nom">'+d.nom+'</span>'+
-      '<input type="number" min="1" step="1" id="num'+i+'"><span>/</span><input type="number" min="1" step="1" id="den'+i+'">';
-    box.appendChild(row);});
-  DENS.forEach((d,i)=>{const p=d.r.split('/');$('num'+i).value=p[0];$('den'+i).value=p[1];
-    const upd=()=>{const n=+$('num'+i).value,dd=+$('den'+i).value;
-      if(n>0&&dd>0){d.v=n/dd;d.r=n+'/'+dd;refreshDens();persistModele();}};
-    $('num'+i).oninput=upd;$('den'+i).oninput=upd;});
-  $('demi').value=OMCV.DEMI;$('demi-val').textContent=OMCV.DEMI.toFixed(2).replace('.',',')+' s';
-  $('demi').oninput=e=>{OMCV.DEMI=+e.target.value;$('demi-val').textContent=OMCV.DEMI.toFixed(2).replace('.',',')+' s';refreshDens();persistModele();};
-  $('c-spo').value=OMCV.SOL_PAR_OMC;$('c-opj').value=OMCV.OMC_PAR_JOUR;$('c-ja').value=OMCV.JOURS_AN;
-  $('c-spo').oninput=e=>{OMCV.SOL_PAR_OMC=Math.max(1,e.target.value|0);refreshDens();persistModele();};
-  $('c-opj').oninput=e=>{OMCV.OMC_PAR_JOUR=Math.max(1,e.target.value|0);refreshDens();persistModele();};
-  $('c-ja').oninput=e=>{OMCV.JOURS_AN=Math.max(1,e.target.value|0);refreshDens();persistModele();};
-  refreshDens();
-}
-$('crea-reset').onclick=()=>{DEF.forEach((p,i)=>{DENS[i].v=p[0]/p[1];DENS[i].r=p[0]+'/'+p[1];});
-  OMCV.DEMI=0.5;OMCV.SOL_PAR_OMC=90;OMCV.OMC_PAR_JOUR=432;OMCV.JOURS_AN=432;note('modele','');buildCreateur();};
-/* charger un modèle sauvegardé (humilité : il survit d'une session à l'autre) */
-(function(){const m=lis('modele');if(m){try{const o=JSON.parse(m);
-  if(o.r)o.r.forEach((rs,i)=>{const p=rs.split('/');if(DENS[i]&&+p[1]){DENS[i].r=rs;DENS[i].v=(+p[0])/(+p[1]);}});
-  if(o.demi)OMCV.DEMI=o.demi;if(o.spo)OMCV.SOL_PAR_OMC=o.spo;if(o.opj)OMCV.OMC_PAR_JOUR=o.opj;if(o.ja)OMCV.JOURS_AN=o.ja;
-}catch(e){}}})();
-buildCreateur();
+$('neb').value=Math.round(NEB*100);$('neb-val').textContent=Math.round(NEB*100)+'%';
+$('neb').oninput=e=>{NEB=e.target.value/100;$('neb-val').textContent=e.target.value+'%';note('neb',NEB);cuireCiel();};
+function majEto(){etoiles.material.uniforms.uOpa.value=ETO;poussieres.material.uniforms.uOpa.value=Math.min(1.4,ETO);}
+$('eto').value=Math.round(ETO*100);$('eto-val').textContent=Math.round(ETO*100)+'%';
+$('eto').oninput=e=>{ETO=e.target.value/100;$('eto-val').textContent=e.target.value+'%';note('eto',ETO);majEto();};
+$('img-choisir').onclick=()=>$('img-fichier').click();
+$('img-fichier').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();
+  rd.onload=ev=>{appliquerImage(ev.target.result);note('img',ev.target.result);construireFonds();};rd.readAsDataURL(f);};
+$('img-retirer').onclick=()=>{note('img','');appliquerImage(null);construireFonds();};
 
-/* import de fond d'écran externe */
-$('fond-choisir').onclick=()=>$('fond-fichier').click();
-$('fond-fichier').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();
-  rd.onload=ev=>{$('fond-perso').style.backgroundImage='url('+ev.target.result+')';try{note('fond',ev.target.result);}catch(x){}};
-  rd.readAsDataURL(f);};
-$('fond-retirer').onclick=()=>{$('fond-perso').style.backgroundImage='';note('fond','');};
-if(lis('fond'))$('fond-perso').style.backgroundImage='url('+lis('fond')+')';
+/* lire l'OmcV */
+(function(){const t=$('table-dens');DENS.forEach(d=>{const tr=document.createElement('tr');
+  tr.innerHTML='<td><span class="pastille" style="background:'+d.col+'"></span><b>'+d.r+'</b></td><td>'+d.nom+'</td><td class="n">'+d.v.toFixed(3).replace('.',',')+'</td>';t.appendChild(tr);});
+  $('veri').innerHTML='Produit des densités = <b>'+OMCV.PRODUIT.toFixed(3).replace('.',',')+'</b> (retour au centre) · somme = <b>'+OMCV.SOMME.toFixed(4).replace('.',',')+'</b><br>'+
+    '1 Solônde = <b>'+OMCV.SOL_S.toFixed(4).replace('.',',')+' s</b> · 1 jour OmcV = <b>'+fmt(OMCV.UNITE_PAR_JOUR)+' unités</b> = 432 Omc ≈ <b>21 h 49,7</b>';})();
 
-/* ancres densité (observateur) */
-(function(){const c=$('ancres');DENS.forEach((d,i)=>{const b=document.createElement('button');
-  b.className='rond';b.style.borderColor=d.col;b.textContent=['🌱','☀️','🍂','❄️'][i];b.title=d.nom;
-  b.onclick=()=>{yaw=-(i/4)*Math.PI*2;autoRot=false;};c.appendChild(b);});})();
-
-/* affichage */
-$('flux').oninput=e=>{INTENSITE_FLUX=e.target.value/100;$('flux-val').textContent=e.target.value+'%';};
-$('glow').oninput=e=>{GLOW=e.target.value/100;$('glow-val').textContent=e.target.value+'%';};
-$('zoom').oninput=e=>{ZOOM=e.target.value/100;$('zoom-val').textContent=e.target.value+'%';taille();};
-$('warp').oninput=e=>{warpIdx=+e.target.value;const w=WARPS[warpIdx];const lbl='×'+(w>=1000?fmt(w):w);$('warp-val').textContent=lbl;$('b-vitesse').textContent='⏩ '+lbl;};
-function amb(a){document.documentElement.dataset.ambiance=a;note('amb',a);}
-$('amb-cosmos').onclick=()=>amb('cosmos');$('amb-nuit').onclick=()=>amb('nuit');$('amb-aurore').onclick=()=>amb('aurore');
-if(lis('amb'))document.documentElement.dataset.ambiance=lis('amb');
-
-/* ═══════════════════════ POSITION GPS ═══════════════════════ */
+/* ═══════════ POSITION GPS ═══════════ */
 const f4=v=>(+v).toFixed(4);
 function majSolaire(){
-  $('p-lat').value=f4(LAT); $('p-lon').value=f4(LON);
+  $('p-lat').value=f4(LAT);$('p-lon').value=f4(LON);
   const s=solaire(new Date(),LAT,LON), j=minuitUTC(new Date());
   const lv=s.lever!=null?j+s.lever*60000:null, cc=s.coucher!=null?j+s.coucher*60000:null;
   $('lever').textContent=hhmm(lv);$('coucher').textContent=hhmm(cc);$('midi').textContent=hhmm(j+s.midi*60000);
   $('duree').textContent=(lv&&cc)?fmt((cc-lv)/3600000,1)+' h':(s.lever==null?'polaire':'—');
 }
-function majGpsEtat(){
-  const g=lis('gps');
-  $('gps-etat').innerHTML=g?'✅ '+g:'Position saisie à la main (ou par défaut : Paris).';
-}
+function majGpsEtat(){const g=lis('gps');$('gps-etat').innerHTML=g?'✅ '+g:'Position saisie à la main (ou par défaut : Paris).';}
 function nouvellePosition(lat,lon,info){
-  LAT=Math.max(-90,Math.min(90,lat)); LON=Math.abs(lon)<=180?lon:((lon+180)%360+360)%360-180;
+  LAT=Math.max(-90,Math.min(90,lat));LON=Math.abs(lon)<=180?lon:((lon+180)%360+360)%360-180;
   note('lat',LAT);note('lon',LON);note('gps',info||'');
   majSolaire();majGpsEtat();
   if(!$('n-lat').value){$('n-lat').value=f4(LAT);$('n-lon').value=f4(LON);}
   calculerAncreSol();vClock=Date.now();appliquerJ0();
 }
 function localiser(){
-  if(!navigator.geolocation){$('gps-etat').textContent='⚠ GPS indisponible sur cet appareil — saisis tes coordonnées.';return;}
+  if(!navigator.geolocation){$('gps-etat').textContent='⚠ GPS indisponible — saisis tes coordonnées.';return;}
   $('gps-etat').textContent='📡 Recherche du signal GPS…';
-  navigator.geolocation.getCurrentPosition(p=>{
-    const c=p.coords;
-    nouvellePosition(c.latitude,c.longitude,'GPS ±'+Math.round(c.accuracy)+' m · relevé le '+dateHeure(p.timestamp||Date.now()));
-  },err=>{
-    $('gps-etat').textContent='⚠ '+(err.code===1?'Accès à la position refusé — autorise-le dans les réglages Android, ou saisis tes coordonnées.'
-      :err.code===3?'Signal GPS trop long à obtenir — réessaie à ciel ouvert.':'Position introuvable pour le moment.');
-  },{enableHighAccuracy:true,timeout:25000,maximumAge:60000});
+  navigator.geolocation.getCurrentPosition(p=>{const c=p.coords;
+    nouvellePosition(c.latitude,c.longitude,'GPS ±'+Math.round(c.accuracy)+' m · relevé le '+dateHeure(p.timestamp||Date.now()));},
+    err=>{$('gps-etat').textContent='⚠ '+(err.code===1?'Accès à la position refusé — autorise-le dans les réglages Android, ou saisis tes coordonnées.'
+      :err.code===3?'Signal GPS trop long à obtenir — réessaie à ciel ouvert.':'Position introuvable pour le moment.');},
+    {enableHighAccuracy:true,timeout:25000,maximumAge:60000});
 }
 $('gps').onclick=localiser;
 const saisie=()=>{const la=parseFloat($('p-lat').value),lo=parseFloat($('p-lon').value);
-  if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180) nouvellePosition(la,lo,'');};
+  if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180)nouvellePosition(la,lo,'');};
 $('p-lat').onchange=saisie;$('p-lon').onchange=saisie;
 
-/* ═══════════════════════ HEURE PARAMÉTRABLE — J0 ═══════════════════════ */
+/* ═══════════ HEURE PARAMÉTRABLE — J0 ═══════════ */
 $('repere').value=REPERE;
 $('repere').onchange=e=>{REPERE=e.target.value;note('repere',REPERE);calculerAncreSol();vClock=Date.now();appliquerJ0();};
 function appliquerJ0(){
   const persoOn=(j0mode==='perso'&&!!ancrePerso);
-  ancre=persoOn?ancrePerso:ancreSol;
-  decalSaison=persoOn?0:SAISON_SOL;
-  $('m-sol').classList.toggle('actif',!persoOn);
-  $('m-perso').classList.toggle('actif',persoOn);
-  $('b-j0').textContent=persoOn?'✿ Mon J0':'❄ Solstice';
+  ancre=persoOn?ancrePerso:ancreSol;decalSaison=persoOn?0:SAISON_SOL;
+  $('m-sol').classList.toggle('actif',!persoOn);$('m-perso').classList.toggle('actif',persoOn);
   const hemi=LAT>=0?'nord · décembre':'sud · juin';
   const nomRep={aube:'aube locale',midi:'midi solaire vrai',exact:'instant exact'}[REPERE];
   $('sol-out').innerHTML='Solstice d\'hiver (hémisphère '+hemi+') : <b>'+dateHeure(solsticeMs)+'</b><br>'+
-    'J0 au repère « '+nomRep+' » : <b>'+dateHeure(ancreSol)+'</b><br>'+
-    'Position : '+f4(LAT)+'°, '+f4(LON)+'°';
+    'J0 au repère « '+nomRep+' » : <b>'+dateHeure(ancreSol)+'</b><br>Position : '+f4(LAT)+'°, '+f4(LON)+'°';
   const jours=(Date.now()-ancre)/(OMCV.JOUR_S*1000);
-  $('ancre-out').innerHTML=(persoOn?'✿ <b>J0 utilisateur</b>':'❄ <b>Solstice d\'hiver actuel</b>')+
-    ' — origine : <b>'+dateHeure(ancre)+'</b><br>'+
-    (jours>=0?'Tu vis l\'<b>OmcV n° '+fmt(Math.floor(jours)+1,0)+'</b> depuis ce J0.':'Ce J0 est dans le futur : le compte remonte vers lui.');
+  $('ancre-out').innerHTML=(persoOn?'✿ <b>J0 utilisateur</b>':'❄ <b>Solstice d\'hiver actuel</b>')+' — origine : <b>'+dateHeure(ancre)+'</b><br>'+
+    (jours>=0?'Tu vis l\'<b>OmcV n° '+fmt(Math.floor(jours)+1)+'</b> depuis ce J0.':'Ce J0 est dans le futur : le compte remonte vers lui.');
+  majTheme();
 }
 function setMode(m){
   if(m==='perso'&&!ancrePerso){$('n-date').focus();$('ancre-out').innerHTML='Renseigne d\'abord la date de ton J0 ci-dessous.';return;}
-  j0mode=m;note('j0mode',m);vClock=Date.now();appliquerJ0();majTheme();
+  j0mode=m;note('j0mode',m);vClock=Date.now();warpIdx=0;lblVitesse();appliquerJ0();
 }
-$('m-sol').onclick=()=>setMode('sol');
-$('m-perso').onclick=()=>setMode('perso');
-$('theme-j0').onclick=()=>onglet('j0');
+$('m-sol').onclick=()=>setMode('sol');$('m-perso').onclick=()=>setMode('perso');
 $('n-ici').onclick=()=>{$('n-lat').value=f4(LAT);$('n-lon').value=f4(LON);};
-/* date + heure + lieu → instant UTC, selon l'heure choisie */
 function versUTC(Y,M,D,hh,mm,mode,lat,lon){
   if(mode==='civil') return new Date(Y,M-1,D,hh,mm).getTime();
-  const moyen=Date.UTC(Y,M-1,D,hh,mm)-lon/15*3600000;      // temps solaire moyen du lieu
+  const moyen=Date.UTC(Y,M-1,D,hh,mm)-lon/15*3600000;
   if(mode==='moyen') return moyen;
-  return moyen-solaire(new Date(Date.UTC(Y,M-1,D,12)),lat,lon).eqMin*60000; // − équation du temps
+  return moyen-solaire(new Date(Date.UTC(Y,M-1,D,12)),lat,lon).eqMin*60000;
 }
 $('n-save').onclick=()=>{
-  const d=$('n-date').value; if(!d){$('ancre-out').innerHTML='Choisis au moins une date pour ton J0.';return;}
+  const d=$('n-date').value;if(!d){$('ancre-out').innerHTML='Choisis au moins une date pour ton J0.';return;}
   const t=$('n-time').value||'12:00', mode=$('n-mode').value;
   let la=parseFloat($('n-lat').value), lo=parseFloat($('n-lon').value);
   if(!isFinite(la)||!isFinite(lo)){la=LAT;lo=LON;$('n-lat').value=f4(la);$('n-lon').value=f4(lo);}
@@ -880,46 +878,27 @@ if(lis('ndate'))$('n-date').value=lis('ndate');
 if(lis('ntime'))$('n-time').value=lis('ntime');
 if(lis('nmode'))$('n-mode').value=lis('nmode');
 if(lis('nlat')!=null){$('n-lat').value=f4(lis('nlat'));$('n-lon').value=f4(lis('nlon'));}
-
-/* ═══════════════════════ THÈME CHARMANT OMCV ═══════════════════════ */
 function majTheme(){
-  const out=$('theme-out'), box=$('theme-phases');
-  if(!out) return;
-  if(!ancrePerso){ out.innerHTML='Enregistre ta naissance pour révéler ton thème.'; if(box)box.innerHTML=''; return; }
-  const now=Date.now(), dt=now-ancrePerso;
-  const solMs=OMCV.SOL_S*1000, jourMs=OMCV.JOUR_S*1000, anMs=OMCV.AN_S*1000;
-  const omcv=Math.floor(dt/jourMs), omc=Math.floor(dt/(jourMs/OMCV.OMC_PAR_JOUR));
-  const sol=Math.floor(dt/solMs), unite=Math.floor(dt/(solMs/OMCV.PHASES)), an=dt/anMs;
-  const sig=etatCore(ancrePerso, ancreSol, SAISON_SOL);  // ta densité de naissance dans le modèle universel
-  out.innerHTML='Tu vis ton <b>OmcV n° '+fmt(omcv+1,0)+'</b> · <b>'+fmt(omc,0)+'</b> Omc · '+
-    '<b>'+fmt(sol,0)+'</b> Solondes · <b>'+fmt(unite,0)+'</b> unités.<br>'+
-    'Grands cycles : <b>'+an.toFixed(3).replace('.',',')+'</b> ('+Math.floor(an)+' révolus).<br>'+
-    'Né sous la saison <b style="color:'+DENS[sig.si].col+'">'+DENS[sig.si].r+' '+DENS[sig.si].nom+'</b>, '+
-    'phase-quartz <b style="color:'+DENS[sig.q].col+'">'+DENS[sig.q].r+'</b>.';
-  if(box){
-    const anLen=OMCV.SAISONS*(OMCV.JOURS_AN/OMCV.SAISONS)*jourMs; // = anMs
-    const cycleStart=ancrePerso+Math.floor((now-ancrePerso)/anMs)*anMs;
-    const seasonDur=(OMCV.JOURS_AN/OMCV.SAISONS)*jourMs;
-    const cur=Math.floor(((now-ancrePerso)%anMs)/seasonDur);
-    box.innerHTML='';
-    for(let i=0;i<4;i++){
-      const dte=new Date(cycleStart+i*seasonDur);
-      const row=document.createElement('div');row.className='phase-row'+(i===cur?' actif':'');
-      row.innerHTML='<span class="pastille" style="background:'+DENS[i].col+'"></span>'+
-        '<b>'+DENS[i].r+'</b> '+DENS[i].nom+'<span class="pdate">'+
-        dte.toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'2-digit'})+'</span>';
-      box.appendChild(row);
-    }
-  }
+  const out=$('theme-out');
+  if(!ancrePerso){out.style.display='none';return;}
+  const dt=Date.now()-ancrePerso, sig=etatCore(ancrePerso,ancreSol,SAISON_SOL);
+  out.style.display='block';
+  out.innerHTML='Depuis ton J0 : <b>OmcV n° '+fmt(Math.floor(dt/(OMCV.JOUR_S*1000))+1)+'</b> · <b>'+fmt(Math.floor(dt/(OMCV.SOL_S*1000)))+'</b> Solôndes · '+
+    '<b>'+(dt/(OMCV.AN_S*1000)).toFixed(3).replace('.',',')+'</b> grands cycles.<br>'+
+    'Ton J0 tombe dans la saison <b style="color:'+DENS[sig.si].col+'">'+DENS[sig.si].r+' '+DENS[sig.si].nom+'</b>, phase-quartz <b style="color:'+DENS[sig.q].col+'">'+DENS[sig.q].r+'</b>.';
 }
 
-/* ═══════════════════════ INIT ═══════════════════════ */
-function redim(){taille();cielTaille();}
+/* ═══════════ DÉMARRAGE ═══════════ */
 addEventListener('resize',redim);
-/* le solstice « actuel » se renouvelle seul : contrôle chaque minute */
+cuireCiel();construireFonds();majEto();
+if(lis('img')) appliquerImage(lis('img'));
+redim();vueOrigine();majRot();lblVitesse();
+majSolaire();majGpsEtat();appliquerJ0();
 setInterval(()=>{const avant=solsticeMs;calculerAncreSol();if(solsticeMs!==avant&&j0mode!=='perso')vClock=Date.now();appliquerJ0();},60000);
-redim(); majSolaire(); majGpsEtat(); appliquerJ0(); majTheme(); boucle();
-if(premierLancement) localiser();             // premier lancement : on propose le GPS d'emblée
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastReal=performance.now();if(warpIdx===0)vClock=Date.now();}});
+boucle();
+if(premierLancement) localiser();
+window.__omcv={etat,camera,controls,renderer};
 </script>
 </body>
 </html>
