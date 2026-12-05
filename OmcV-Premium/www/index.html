@@ -93,6 +93,12 @@
   table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0;}
   td{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.06);}
   td.n{text-align:right;color:var(--doux);font-variant-numeric:tabular-nums;}
+  .crea{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12px;}
+  .crea .nom{flex:1;color:var(--doux);}
+  .crea input{width:58px;padding:8px 4px;text-align:center;border-radius:9px;background:rgba(0,0,0,.3);color:var(--texte);border:1px solid rgba(255,255,255,.14);font-size:13px;}
+  .crea-l{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:12px;color:var(--doux);}
+  .crea-l span{flex:1;}
+  .crea-l input{width:86px;padding:8px;text-align:center;border-radius:9px;background:rgba(0,0,0,.3);color:var(--texte);border:1px solid rgba(255,255,255,.14);font-size:13px;}
   .pastille{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;}
   #erreur{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:30px;text-align:center;font-size:14px;line-height:1.6;color:var(--doux);}
 </style>
@@ -114,10 +120,10 @@
 
 <div id="bas" class="ui">
   <div id="lecture">
-    <div class="grand" id="l-omc">—<small>/ 432</small></div>
+    <div class="grand" id="l-omc">—<small id="l-omc-tot">/ 432</small></div>
     <div class="etiq">OMC DU JOUR</div>
     <div id="lignes">
-      <div class="puce"><b id="l-sol">—</b>&nbsp;/ 90 solôndes</div>
+      <div class="puce"><b id="l-sol">—</b>&nbsp;<span id="l-sol-tot">/ 90</span>&nbsp;solôndes</div>
       <div class="puce"><i id="l-q-c"></i><span id="l-q">—</span></div>
       <div class="puce"><i id="l-s-c"></i><span id="l-s">—</span></div>
     </div>
@@ -140,6 +146,7 @@
     <button class="ong" data-t="gps">📍 Position</button>
     <button class="ong" data-t="fond">🌌 Fond cosmique</button>
     <button class="ong" data-t="vue">👁 Vue</button>
+    <button class="ong" data-t="crea">🛠 Créateur</button>
     <button class="ong" data-t="lire">❓ Lire l'OmcV</button>
   </div>
   <div id="panneaux">
@@ -223,14 +230,26 @@
         </select></label>
     </div>
 
+    <div class="pan" data-p="crea">
+      <h3>Le modèle n'est pas figé</h3>
+      <p class="p">Par humilité : si quelqu'un a un jour une meilleure idée, il peut l'appliquer ici. Change les 4 densités,
+      la ½ seconde de base ou les comptes : <b>tout se recalcule en direct</b>, et l'horloge 3D suit (anneaux, graduations, cœur).</p>
+      <h3>Les 4 densités</h3>
+      <div id="crea-dens"></div>
+      <h3>Les comptes</h3>
+      <label>½ seconde de base <output id="demi-val">—</output><input type="range" id="demi" min="0.25" max="1" step="0.01"></label>
+      <div class="crea-l"><span>Solôndes par Omc</span><input type="number" id="c-spo" min="1" max="1000" step="1"></div>
+      <div class="crea-l"><span>Omc par jour</span><input type="number" id="c-opj" min="1" max="2000" step="1"></div>
+      <div class="crea-l"><span>Jours par année</span><input type="number" id="c-ja" min="4" max="2000" step="1"></div>
+      <div class="info" id="crea-out"></div>
+      <button class="bm" id="crea-reset">↺ Revenir au modèle d'origine (11/10 · 6/5 · 10/11 · 5/6 · 90 · 432 · 432)</button>
+    </div>
+
     <div class="pan" data-p="lire">
       <h3>Lire l'horloge</h3>
       <p class="p">L'OmcV n'est pas une horloge civile. Sa brique rigide est la <b>Solônde</b> (2,0212 s).</p>
       <p class="p">De l'extérieur vers le centre, quatre anneaux en 3D, chacun dans son plan, comme une sphère armillaire :</p>
-      <p class="p">• <b>L'année</b> — 432 jours OmcV, 4 saisons colorées par les 4 densités. La perle-soleil avance dessus.<br>
-      • <b>Le jour</b> — 432 <b>Omc</b>, incliné de 23,44° comme l'axe de la Terre. Les graduations s'allument au fil du jour.<br>
-      • <b>L'Omc</b> — 90 <b>Solôndes</b>. Une perle fait le tour en 3 minutes.<br>
-      • <b>Le quartz</b> — les 4 phases inégales d'une Solônde (11/10 · 6/5 · 10/11 · 5/6). Le cœur respire avec elles.</p>
+      <p class="p" id="lire-anneaux"></p>
       <table id="table-dens"></table>
       <div class="info" id="veri"></div>
     </div>
@@ -265,6 +284,13 @@ const OMCV={
   get AN_S(){return this.JOURS_AN*this.JOUR_S;},
   get PARTS(){const s=this.SOMME;return DENS.map(d=>d.v/s);},
 };
+
+const DEF={r:['11/10','6/5','10/11','5/6'],demi:0.5,spo:90,opj:432,ja:432};
+function chargerModele(o){
+  o.r.forEach((rs,i)=>{const p=rs.split('/');if(DENS[i]&&+p[0]>0&&+p[1]>0){DENS[i].r=rs;DENS[i].v=(+p[0])/(+p[1]);}});
+  OMCV.DEMI=o.demi;OMCV.SOL_PAR_OMC=o.spo;OMCV.OMC_PAR_JOUR=o.opj;OMCV.JOURS_AN=o.ja;
+}
+try{const m=localStorage.getItem('omcvp.modele');if(m)chargerModele(Object.assign({},DEF,JSON.parse(m)));}catch(e){}
 
 const $=id=>document.getElementById(id);
 const fmt=(n,d=0)=>n.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -598,12 +624,12 @@ const R_AN=2.55, R_JOUR=2.0, R_OMC=1.48, R_QZ=1.0;
 const gAn=new THREE.Group();gAn.rotation.x=-Math.PI/2;horloge.add(gAn);
 const anAn=anneau(R_AN,0.022,{segments:DENS.map(d=>d.col),fill:'#fff1c4'});gAn.add(anAn);
 const pSoleil=perle('#ffd98a',0.075,0.9);gAn.add(pSoleil);
-const gradAn=graduations(R_AN,108,i=>i%27===0?0.16:0.05,-1);gAn.add(gradAn);
+let gradAn=null;
 
 /* — 2. le jour : 432 Omc, incliné de 23,44° (l'axe de la Terre) — */
 const gJour=new THREE.Group();gJour.rotation.set(-Math.PI/2+23.44*Math.PI/180,0,0);horloge.add(gJour);
 const anJour=anneau(R_JOUR,0.016,{fill:'#f6d68c'});gJour.add(anJour);
-const gradJour=graduations(R_JOUR,432,i=>i%36===0?0.2:i%9===0?0.09:0.045,1);gJour.add(gradJour);
+let gradJour=null;
 const pJour=perle('#f6d68c',0.06,0.7);gJour.add(pJour);
 /* étiquettes 0, 36, 72 … autour du jour */
 function etiquette(txt,taille=0.2){
@@ -613,12 +639,26 @@ function etiquette(txt,taille=0.2){
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,opacity:.75,depthWrite:false}));
   s.scale.set(taille*2,taille,1);return s;
 }
-for(let k=0;k<12;k++){const e=etiquette(String(k*36),0.17);surAnneau(R_JOUR+0.42,k/12,e.position);gJour.add(e);}
+let etiquettesJour=[];
 
 /* — 3. l'Omc : 90 Solôndes — */
 const gOmc=new THREE.Group();gOmc.rotation.set(0,0.0,0);horloge.add(gOmc);
 const anOmc=anneau(R_OMC,0.013,{fill:'#c9b8e8'});gOmc.add(anOmc);
-const gradOmc=graduations(R_OMC,90,i=>i%10===0?0.13:0.05,1);gOmc.add(gradOmc);
+let gradOmc=null;
+/* graduations recalculées dès que le Créateur change les comptes */
+const jeter=o=>{if(!o)return;o.parent.remove(o);o.geometry.dispose();if(o.material.map)o.material.map.dispose();o.material.dispose();};
+function construireGraduations(){
+  [gradAn,gradJour,gradOmc,...etiquettesJour].forEach(jeter);
+  const nJ=Math.min(OMCV.OMC_PAR_JOUR,2000), nO=Math.min(OMCV.SOL_PAR_OMC,1000), nA=Math.max(4,Math.min(Math.round(OMCV.JOURS_AN/4),720));
+  const pas=(n,k)=>Math.max(1,Math.round(n/k));
+  const mJ=pas(nJ,12), sJ=pas(nJ,48), mO=pas(nO,9), mA=pas(nA,4);
+  gradAn=graduations(R_AN,nA,i=>i%mA===0?0.16:0.05,-1);gAn.add(gradAn);
+  gradJour=graduations(R_JOUR,nJ,i=>i%mJ===0?0.2:i%sJ===0?0.09:0.045,1);gJour.add(gradJour);
+  gradOmc=graduations(R_OMC,nO,i=>i%mO===0?0.13:0.05,1);gOmc.add(gradOmc);
+  etiquettesJour=[];
+  for(let k=0;k<12;k++){const e=etiquette(String(Math.round(k*OMCV.OMC_PAR_JOUR/12)),0.17);surAnneau(R_JOUR+0.42,k/12,e.position);gJour.add(e);etiquettesJour.push(e);}
+}
+construireGraduations();
 const pOmc=perle('#d8c8ff',0.05,0.55);gOmc.add(pOmc);
 
 /* — 4. le quartz : 4 phases inégales d'une Solônde, gyroscope — */
@@ -710,9 +750,9 @@ function majAnneaux(E,T){
   surAnneau(R_JOUR,E.fJour,pJour.position);
   surAnneau(R_OMC,E.fOmc,pOmc.position);
   surAnneau(R_QZ,E.fSolo,pQz.position);
-  allumer(gradJour,E.omc,C_ON,C_OFF);
-  allumer(gradOmc,Math.floor(E.solInOmc),C_ON2,C_OFF);
-  allumer(gradAn,Math.floor(E.fAn*108),C_SAIS[E.si],C_OFF);
+  allumer(gradJour,Math.floor(E.fJour*gradJour.userData.n),C_ON,C_OFF);
+  allumer(gradOmc,Math.floor(E.fOmc*gradOmc.userData.n),C_ON2,C_OFF);
+  allumer(gradAn,Math.floor(E.fAn*gradAn.userData.n),C_SAIS[E.si],C_OFF);
 }
 function boucle(){
   requestAnimationFrame(boucle);
@@ -740,12 +780,11 @@ function boucle(){
 }
 
 /* ═══════════ LECTURE ═══════════ */
-const QNOMS=DENS.map(d=>d.r);
 function majLecture(E){
   $('l-omc').firstChild.nodeValue=E.omc;
   $('l-sol').textContent=Math.floor(E.solInOmc);
-  $('l-q').textContent='quartz '+QNOMS[E.q];$('l-q-c').style.color=$('l-q-c').style.background=DENS[E.q].col;
-  $('l-s').textContent=DENS[E.si].r+' · jour '+(E.jourAn+1)+'/432';$('l-s-c').style.color=$('l-s-c').style.background=DENS[E.si].col;
+  $('l-q').textContent='quartz '+DENS[E.q].r;$('l-q-c').style.color=$('l-q-c').style.background=DENS[E.q].col;
+  $('l-s').textContent=DENS[E.si].r+' · jour '+(E.jourAn+1)+'/'+OMCV.JOURS_AN;$('l-s-c').style.color=$('l-s-c').style.background=DENS[E.si].col;
   const d=new Date(vClock), nb=Math.floor((vClock-ancre)/(OMCV.JOUR_S*1000))+1;
   $('civil').textContent=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+' civil · '+
     (j0mode==='perso'?'✿ mon J0':'❄ solstice')+' · OmcV n° '+fmt(nb);
@@ -800,10 +839,44 @@ $('img-fichier').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=ne
 $('img-retirer').onclick=()=>{note('img','');appliquerImage(null);construireFonds();};
 
 /* lire l'OmcV */
-(function(){const t=$('table-dens');DENS.forEach(d=>{const tr=document.createElement('tr');
-  tr.innerHTML='<td><span class="pastille" style="background:'+d.col+'"></span><b>'+d.r+'</b></td><td>'+d.nom+'</td><td class="n">'+d.v.toFixed(3).replace('.',',')+'</td>';t.appendChild(tr);});
-  $('veri').innerHTML='Produit des densités = <b>'+OMCV.PRODUIT.toFixed(3).replace('.',',')+'</b> (retour au centre) · somme = <b>'+OMCV.SOMME.toFixed(4).replace('.',',')+'</b><br>'+
-    '1 Solônde = <b>'+OMCV.SOL_S.toFixed(4).replace('.',',')+' s</b> · 1 jour OmcV = <b>'+fmt(OMCV.UNITE_PAR_JOUR)+' unités</b> = 432 Omc ≈ <b>21 h 49,7</b>';})();
+const virg=(n,d)=>n.toFixed(d).replace('.',',');
+const heures=s=>{const h=Math.floor(s/3600);return h+' h '+virg((s-h*3600)/60,1);};
+function majModele(){
+  const t=$('table-dens');t.innerHTML='';
+  DENS.forEach(d=>{const tr=document.createElement('tr');
+    tr.innerHTML='<td><span class="pastille" style="background:'+d.col+'"></span><b>'+d.r+'</b></td><td>'+d.nom+'</td><td class="n">'+virg(d.v,3)+'</td>';t.appendChild(tr);});
+  const bilan='Produit des densités = <b>'+virg(OMCV.PRODUIT,3)+'</b>'+(Math.abs(OMCV.PRODUIT-1)<1e-9?' (retour au centre)':' (le centre n\'est plus exactement 1)')+
+    ' · somme = <b>'+virg(OMCV.SOMME,4)+'</b><br>1 Solônde = <b>'+virg(OMCV.SOL_S,4)+' s</b> (rigide) · 1 jour OmcV = <b>'+fmt(OMCV.UNITE_PAR_JOUR)+' unités</b> = '+
+    fmt(OMCV.OMC_PAR_JOUR)+' Omc ≈ <b>'+heures(OMCV.JOUR_S)+'</b>';
+  $('veri').innerHTML=bilan;$('crea-out').innerHTML=bilan+'<br>1 année = <b>'+fmt(OMCV.JOURS_AN)+' jours OmcV</b> ≈ '+virg(OMCV.AN_S/86400,1)+' jours civils';
+  const tourOmc=OMCV.SOL_PAR_OMC*OMCV.SOL_S;
+  $('lire-anneaux').innerHTML='• <b>L\'année</b> — '+fmt(OMCV.JOURS_AN)+' jours OmcV, 4 saisons colorées par les 4 densités. La perle-soleil avance dessus.<br>'+
+    '• <b>Le jour</b> — '+fmt(OMCV.OMC_PAR_JOUR)+' <b>Omc</b>, incliné de 23,44° comme l\'axe de la Terre. Les graduations s\'allument au fil du jour.<br>'+
+    '• <b>L\'Omc</b> — '+fmt(OMCV.SOL_PAR_OMC)+' <b>Solôndes</b>. Une perle en fait le tour en '+(tourOmc>=60?virg(tourOmc/60,1)+' min':Math.round(tourOmc)+' s')+'.<br>'+
+    '• <b>Le quartz</b> — les 4 phases inégales d\'une Solônde ('+DENS.map(d=>d.r).join(' · ')+'). Le cœur respire avec elles.';
+  $('l-omc-tot').textContent='/ '+OMCV.OMC_PAR_JOUR;$('l-sol-tot').textContent='/ '+OMCV.SOL_PAR_OMC;
+}
+function persistModele(){note('modele',JSON.stringify({r:DENS.map(d=>d.r),demi:OMCV.DEMI,spo:OMCV.SOL_PAR_OMC,opj:OMCV.OMC_PAR_JOUR,ja:OMCV.JOURS_AN}));}
+function modeleChange(comptes){persistModele();majModele();if(comptes)construireGraduations();appliquerJ0();}
+function construireCreateur(){
+  const box=$('crea-dens');box.innerHTML='';
+  DENS.forEach((d,i)=>{const row=document.createElement('div');row.className='crea';
+    row.innerHTML='<span class="pastille" style="background:'+d.col+'"></span><span class="nom">'+d.nom+'</span>'+
+      '<input type="number" min="1" step="1" id="num'+i+'"><span>/</span><input type="number" min="1" step="1" id="den'+i+'">';
+    box.appendChild(row);
+    const [n,dd]=d.r.split('/');$('num'+i).value=n;$('den'+i).value=dd;
+    const maj=()=>{const a=Math.round(+$('num'+i).value),b=Math.round(+$('den'+i).value);
+      if(a>0&&b>0){d.v=a/b;d.r=a+'/'+b;modeleChange(false);}};
+    $('num'+i).oninput=maj;$('den'+i).oninput=maj;});
+  $('demi').value=OMCV.DEMI;$('demi-val').textContent=virg(OMCV.DEMI,2)+' s';
+  $('c-spo').value=OMCV.SOL_PAR_OMC;$('c-opj').value=OMCV.OMC_PAR_JOUR;$('c-ja').value=OMCV.JOURS_AN;
+}
+$('demi').oninput=e=>{OMCV.DEMI=+e.target.value;$('demi-val').textContent=virg(OMCV.DEMI,2)+' s';modeleChange(false);};
+const compte=(id,cle,min,max)=>{$(id).onchange=e=>{const v=Math.round(+e.target.value);
+  if(!(v>=min&&v<=max)){e.target.value=OMCV[cle];return;}OMCV[cle]=v;modeleChange(true);};};
+compte('c-spo','SOL_PAR_OMC',1,1000);compte('c-opj','OMC_PAR_JOUR',1,2000);compte('c-ja','JOURS_AN',4,2000);
+$('crea-reset').onclick=()=>{chargerModele(DEF);construireCreateur();modeleChange(true);};
+construireCreateur();majModele();
 
 /* ═══════════ POSITION GPS ═══════════ */
 const f4=v=>(+v).toFixed(4);
