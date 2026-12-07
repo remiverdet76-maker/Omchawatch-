@@ -1,0 +1,68 @@
+name: Build OmcV Cosmos APK
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - 'OmcV-Cosmos/www/**'
+      - 'OmcV-Cosmos/android/**'
+      - 'OmcV-Cosmos/package.json'
+      - 'OmcV-Cosmos/package-lock.json'
+      - 'OmcV-Cosmos/capacitor.config.json'
+      - '.github/workflows/build-omcv-premium.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: OmcV-Cosmos/package-lock.json
+
+      - name: Install dependencies
+        working-directory: OmcV-Cosmos
+        run: npm ci
+
+      - name: Sync Capacitor Android project
+        working-directory: OmcV-Cosmos
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: OmcV-Cosmos/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmcV-Cosmos-debug-apk
+          path: OmcV-Cosmos/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      - name: Commit APK into the repo (OmcV-Cosmos/build)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          mkdir -p OmcV-Cosmos/build
+          cp OmcV-Cosmos/android/app/build/outputs/apk/debug/app-debug.apk OmcV-Cosmos/build/OmcV-Cosmos-debug.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f OmcV-Cosmos/build/OmcV-Cosmos-debug.apk
+          git commit -m "OmcV Cosmos : APK debug construit (${GITHUB_SHA::7})" || exit 0
+          git push origin HEAD:${GITHUB_REF_NAME}
