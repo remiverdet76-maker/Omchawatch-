@@ -1,0 +1,8 @@
+{
+	"appId": "org.watcha.formessacrees",
+	"appName": "Formes Sacrées",
+	"webDir": "www",
+	"android": {
+		"allowMixedContent": false
+	}
+}

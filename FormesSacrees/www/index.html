@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Formes Sacrées</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Nunito:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --bg:#05060a; --panel:rgba(7,10,18,.93); --line:rgba(160,140,220,.18);
+  --violet:#b48cff; --gold:#e8c35f; --text:#dde3ee; --textD:#5c647a;
+}
+html,body{height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Nunito',sans-serif;}
+body{display:flex;flex-direction:column;}
+
+#title{
+  flex:0 0 auto;text-align:center;padding:10px 0 4px;
+  font-family:'Cinzel',serif;font-size:.82rem;letter-spacing:.3em;text-transform:uppercase;
+  color:var(--violet);text-shadow:0 0 18px rgba(180,140,255,.5);position:relative;z-index:2;
+}
+#subtitle{
+  flex:0 0 auto;text-align:center;font-size:.6rem;color:var(--textD);letter-spacing:.06em;
+  margin-bottom:4px;padding:0 1rem;position:relative;z-index:2;
+}
+
+#stage{flex:1 1 auto;min-height:0;position:relative;}
+#scene{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
+#hint{
+  position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+  font-size:.6rem;color:var(--textD);letter-spacing:.04em;pointer-events:none;
+  background:rgba(5,6,10,.5);padding:3px 12px;border-radius:10px;white-space:nowrap;
+}
+
+#panel{
+  flex:0 0 auto;max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  background:var(--panel);border-top:1px solid var(--line);
+  padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));
+  backdrop-filter:blur(14px);position:relative;z-index:2;
+}
+.row{display:flex;align-items:center;gap:10px;margin:7px 0;}
+.lbl{flex:0 0 100px;font-size:.66rem;letter-spacing:.03em;color:var(--textD);text-transform:uppercase;}
+.val{flex:0 0 52px;text-align:right;font-size:.68rem;color:var(--violet);font-variant-numeric:tabular-nums;}
+input[type=range]{
+  flex:1 1 auto;-webkit-appearance:none;appearance:none;height:4px;border-radius:3px;
+  background:linear-gradient(90deg,rgba(180,140,255,.55),rgba(180,140,255,.15));outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:17px;height:17px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff,#b48cff 60%,#5a2fa0);
+  box-shadow:0 0 8px rgba(180,140,255,.7);cursor:pointer;
+}
+.seg{display:flex;gap:6px;flex:1 1 auto;}
+.seg button{
+  flex:1;padding:7px 4px;border-radius:9px;border:1px solid rgba(160,140,220,.25);
+  background:rgba(255,255,255,.03);color:var(--textD);font-size:.64rem;letter-spacing:.04em;
+  text-transform:uppercase;cursor:pointer;transition:all .18s;
+}
+.seg button.on{background:rgba(180,140,255,.18);color:var(--violet);border-color:rgba(180,140,255,.6);
+  box-shadow:0 0 10px -2px rgba(180,140,255,.6);}
+.sectionLbl{font-size:.58rem;letter-spacing:.14em;color:var(--textD);text-transform:uppercase;margin:10px 0 2px;}
+.toggleRow{display:flex;align-items:center;justify-content:space-between;}
+.toggle{
+  width:40px;height:22px;border-radius:12px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(160,140,220,.3);position:relative;cursor:pointer;transition:all .2s;flex:0 0 auto;
+}
+.toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;
+  background:#8a92a8;transition:all .2s;}
+.toggle.on{background:rgba(180,140,255,.3);border-color:var(--violet);}
+.toggle.on::after{left:20px;background:var(--violet);box-shadow:0 0 6px rgba(180,140,255,.8);}
+#resetBtn{
+  width:100%;padding:11px;border-radius:12px;border:1px solid rgba(160,140,220,.3);
+  background:rgba(255,255,255,.03);color:var(--text);font-family:'Cinzel',serif;font-size:.72rem;
+  letter-spacing:.08em;cursor:pointer;margin-top:4px;
+}
+#resetBtn:active{transform:scale(.97);}
+.torusOnly{display:none;}
+body.form-torus .torusOnly{display:flex;}
+</style>
+</head>
+<body class="form-sphere">
+
+<div id="title">✦ Formes Sacrées ✦</div>
+<div id="subtitle">Sphère · Tore · Dodécaèdre — géométrie pure en temps réel</div>
+
+<div id="stage">
+  <canvas id="scene"></canvas>
+  <div id="hint">Glisser pour tourner · molette / pincer pour zoomer</div>
+</div>
+
+<div id="panel">
+  <div class="sectionLbl">Forme</div>
+  <div class="row">
+    <div class="seg" id="formSeg">
+      <button data-form="sphere" class="on">Sphère</button>
+      <button data-form="torus">Tore</button>
+      <button data-form="dodeca">Dodécaèdre</button>
+    </div>
+  </div>
+
+  <div class="sectionLbl">Géométrie</div>
+  <div class="row">
+    <span class="lbl">Détail</span>
+    <input type="range" id="detailSlider" min="0" max="100" step="1" value="55">
+    <span class="val" id="detailVal">55%</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Taille</span>
+    <input type="range" id="scaleSlider" min="0.4" max="2.2" step="0.02" value="1.1">
+    <span class="val" id="scaleVal">1.10</span>
+  </div>
+  <div class="row torusOnly">
+    <span class="lbl">Épaisseur</span>
+    <input type="range" id="tubeSlider" min="0.08" max="0.6" step="0.01" value="0.32">
+    <span class="val" id="tubeVal">0.32</span>
+  </div>
+
+  <div class="sectionLbl">Rendu</div>
+  <div class="row">
+    <div class="seg" id="renderSeg">
+      <button data-render="solid" class="on">Solide</button>
+      <button data-render="wire">Filaire</button>
+      <button data-render="points">Points</button>
+    </div>
+  </div>
+  <div class="row">
+    <span class="lbl">Teinte</span>
+    <input type="range" id="hueSlider" min="0" max="360" step="1" value="262">
+    <span class="val" id="hueVal">262°</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Lueur</span>
+    <input type="range" id="glowSlider" min="0" max="2" step="0.02" value="0.9">
+    <span class="val" id="glowVal">0.90</span>
+  </div>
+
+  <div class="sectionLbl">Animation</div>
+  <div class="row">
+    <span class="lbl">Rotation</span>
+    <input type="range" id="spinSlider" min="0" max="1.5" step="0.01" value="0.18">
+    <span class="val" id="spinVal">0.18</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Distorsion</span>
+    <input type="range" id="distortSlider" min="0" max="1" step="0.01" value="0.08">
+    <span class="val" id="distortVal">0.08</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Vit. distorsion</span>
+    <input type="range" id="distortSpeedSlider" min="0" max="2" step="0.02" value="0.35">
+    <span class="val" id="distortSpeedVal">0.35</span>
+  </div>
+
+  <div class="sectionLbl">Scène</div>
+  <div class="row toggleRow">
+    <span class="lbl">Fond étoilé</span>
+    <div class="toggle on" id="starsToggle"></div>
+  </div>
+  <div class="row">
+    <button id="resetBtn">◎ Recentrer la vue</button>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script>
+// État partagé — déclaré EN PREMIER : buildUniforms() (section 2, juste
+// en dessous) le lit dès la construction des matériaux, avant la section
+// consacrée à la géométrie où ces réglages seraient "naturellement"
+// regroupés.
+const STATE = {
+  form: 'sphere', detail: 55, scale: 1.1, tube: 0.32,
+  render: 'solid', hue: 262, glow: 0.9, spin: 0.18,
+  distort: 0.08, distortSpeed: 0.35, stars: true,
+};
+
+// ═══════════════════════════════════════════════════════════════════
+//  1 · SCÈNE THREE.JS — lumières, fond, halo (bloom "maison" via sprite,
+//      pas de post-processing — aucune dépendance en plus de three.min.js,
+//      même choix que omchawatch-3d-proto.html).
+// ═══════════════════════════════════════════════════════════════════
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05060a);
+scene.fog = new THREE.FogExp2(0x05060a, 0.045);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
+
+scene.add(new THREE.AmbientLight(0x4a3a66, 0.55));
+const keyLight = new THREE.DirectionalLight(0xffe8c8, 1.0);
+keyLight.position.set(3, 4, 5);
+scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0x6090ff, 0.4);
+fillLight.position.set(-4, -2, -3);
+scene.add(fillLight);
+const rimLight = new THREE.PointLight(0xb48cff, 1.1, 30);
+rimLight.position.set(-3, 2, -4);
+scene.add(rimLight);
+
+// Halo doux derrière la forme (sprite à dégradé radial, additive) —
+// simule un léger bloom sans EffectComposer/UnrealBloomPass.
+function makeGlowSprite(hex, size, opacity) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128,128,0,128,128,128);
+  const col = '#' + hex.toString(16).padStart(6,'0');
+  g.addColorStop(0, col + 'ff'); g.addColorStop(0.35, col + '55'); g.addColorStop(1, col + '00');
+  ctx.fillStyle = g; ctx.fillRect(0,0,256,256);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+  const spr = new THREE.Sprite(mat); spr.scale.set(size, size, 1);
+  return spr;
+}
+const halo = makeGlowSprite(0xb48cff, 7, 0.55);
+scene.add(halo);
+
+// Fond étoilé (nuage de points), togglable.
+function makeStars(n) {
+  const pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const r = 30 + Math.random() * 50, th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random()-1);
+    pos[i*3]   = r*Math.sin(ph)*Math.cos(th);
+    pos[i*3+1] = r*Math.sin(ph)*Math.sin(th);
+    pos[i*3+2] = r*Math.cos(ph);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ color: 0xaab4ff, size: 0.09, transparent: true, opacity: 0.6, depthWrite: false, sizeAttenuation: true });
+  return new THREE.Points(geo, mat);
+}
+const stars = makeStars(900);
+scene.add(stars);
+
+// ═══════════════════════════════════════════════════════════════════
+//  2 · SHADERS — déplacement de sommets par bruit (hash/value-noise
+//      compact écrit à la main, aucune lib externe) + ombrage fresnel.
+//      Mêmes fonctions dans les 3 variantes (solide/filaire/points) :
+//      filaire = même ShaderMaterial avec wireframe=true ; points = un
+//      second matériau qui pose gl_PointSize et dessine un point rond
+//      doux (plutôt qu'un simple carré).
+// ═══════════════════════════════════════════════════════════════════
+const NOISE_GLSL = `
+float hash13(vec3 p){
+  p = fract(p*0.3183099+0.1);
+  p *= 17.0;
+  return fract(p.x*p.y*p.z*(p.x+p.y+p.z));
+}
+float vnoise(vec3 p){
+  vec3 i = floor(p), f = fract(p);
+  f = f*f*(3.0-2.0*f);
+  float n000=hash13(i+vec3(0,0,0)), n100=hash13(i+vec3(1,0,0));
+  float n010=hash13(i+vec3(0,1,0)), n110=hash13(i+vec3(1,1,0));
+  float n001=hash13(i+vec3(0,0,1)), n101=hash13(i+vec3(1,0,1));
+  float n011=hash13(i+vec3(0,1,1)), n111=hash13(i+vec3(1,1,1));
+  float nx00=mix(n000,n100,f.x), nx10=mix(n010,n110,f.x);
+  float nx01=mix(n001,n101,f.x), nx11=mix(n011,n111,f.x);
+  float nxy0=mix(nx00,nx10,f.y), nxy1=mix(nx01,nx11,f.y);
+  return mix(nxy0,nxy1,f.z)*2.0-1.0;
+}`;
+
+const VERT = `
+uniform float uTime, uDistortAmount, uDistortSpeed;
+varying vec3 vNormal, vPosition;
+varying float vNoise;
+${NOISE_GLSL}
+void main(){
+  vNormal = normalize(normalMatrix * normal);
+  float n = vnoise(position*1.7 + vec3(uTime*uDistortSpeed));
+  vNoise = n;
+  vec3 displaced = position + normal * n * uDistortAmount;
+  vec4 mvPosition = modelViewMatrix * vec4(displaced, 1.0);
+  vPosition = mvPosition.xyz;
+  gl_Position = projectionMatrix * mvPosition;
+}`;
+
+const FRAG_SOLID = `
+uniform vec3 uColorA, uColorB;
+uniform float uGlow;
+varying vec3 vNormal, vPosition;
+varying float vNoise;
+void main(){
+  vec3 viewDir = normalize(-vPosition);
+  vec3 n = normalize(vNormal);
+  float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 2.4);
+  vec3 base = mix(uColorA, uColorB, 0.5 + 0.5*vNoise);
+  float diffuse = max(dot(n, normalize(vec3(0.45,0.8,0.55))), 0.0);
+  float rim2 = max(dot(n, normalize(vec3(-0.5,0.2,-0.6))), 0.0);
+  vec3 color = base*(0.32+0.68*diffuse) + vec3(1.0)*fresnel*uGlow + uColorB*rim2*0.25*uGlow;
+  gl_FragColor = vec4(color, 1.0);
+}`;
+
+const VERT_PTS = `
+uniform float uTime, uDistortAmount, uDistortSpeed, uPointSize;
+varying float vNoise;
+${NOISE_GLSL}
+void main(){
+  float n = vnoise(position*1.7 + vec3(uTime*uDistortSpeed));
+  vNoise = n;
+  vec3 displaced = position + normal * n * uDistortAmount;
+  vec4 mvPosition = modelViewMatrix * vec4(displaced, 1.0);
+  gl_PointSize = uPointSize * (4.6 / -mvPosition.z);
+  gl_Position = projectionMatrix * mvPosition;
+}`;
+const FRAG_PTS = `
+uniform vec3 uColorA, uColorB;
+uniform float uGlow;
+varying float vNoise;
+void main(){
+  vec2 c = gl_PointCoord - 0.5;
+  float d = length(c);
+  if (d > 0.5) discard;
+  float a = smoothstep(0.5, 0.0, d);
+  vec3 col = mix(uColorA, uColorB, 0.5+0.5*vNoise) + vec3(1.0)*(1.0-d)*uGlow*0.5;
+  gl_FragColor = vec4(col, a);
+}`;
+
+function hueToRGB(h, s, l) {
+  const c = new THREE.Color(); c.setHSL(((h%360)+360)%360/360, s, l); return c;
+}
+function buildUniforms() {
+  const hue = STATE.hue;
+  return {
+    uTime: { value: 0 },
+    uDistortAmount: { value: STATE.distort },
+    uDistortSpeed: { value: STATE.distortSpeed },
+    uColorA: { value: hueToRGB(hue, 0.65, 0.42) },
+    uColorB: { value: hueToRGB((hue+70)%360, 0.75, 0.62) },
+    uGlow: { value: STATE.glow },
+    uPointSize: { value: 5.5 },
+  };
+}
+
+const solidMat = new THREE.ShaderMaterial({ uniforms: buildUniforms(), vertexShader: VERT, fragmentShader: FRAG_SOLID });
+const wireMat  = new THREE.ShaderMaterial({ uniforms: solidMat.uniforms, vertexShader: VERT, fragmentShader: FRAG_SOLID, wireframe: true });
+const ptsMat   = new THREE.ShaderMaterial({ uniforms: solidMat.uniforms, vertexShader: VERT_PTS, fragmentShader: FRAG_PTS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+
+let meshSolid = null, meshWire = null, meshPoints = null, shapeGroup = new THREE.Group();
+scene.add(shapeGroup);
+
+// ═══════════════════════════════════════════════════════════════════
+//  3 · GÉOMÉTRIE — reconstruite quand Forme/Détail/Taille/Épaisseur
+//      changent ; le "Détail" (0-100%) se traduit différemment selon
+//      la forme (segments pour sphère/tore, niveau de subdivision pour
+//      le dodécaèdre, qui le fait tendre vers une forme arrondie).
+// ═══════════════════════════════════════════════════════════════════
+
+function buildGeometry() {
+  const pct = STATE.detail / 100;
+  let geo, flat = false;
+  if (STATE.form === 'sphere') {
+    const seg = Math.round(6 + pct * 90);
+    geo = new THREE.SphereGeometry(1, seg, Math.max(4, Math.round(seg*0.6)));
+  } else if (STATE.form === 'torus') {
+    const rSeg = Math.round(5 + pct * 48), tSeg = Math.round(8 + pct * 90);
+    geo = new THREE.TorusGeometry(1, STATE.tube, rSeg, tSeg);
+  } else {
+    const d = Math.round(pct * 4);
+    geo = new THREE.DodecahedronGeometry(1.1, d);
+    flat = true;
+  }
+  geo.computeVertexNormals();
+  [meshSolid, meshWire, meshPoints].forEach(m => { if (m) { shapeGroup.remove(m); m.geometry.dispose(); } });
+  solidMat.flatShading = flat; solidMat.needsUpdate = true;
+  wireMat.flatShading = flat; wireMat.needsUpdate = true;
+  meshSolid = new THREE.Mesh(geo, solidMat);
+  meshWire = new THREE.Mesh(geo, wireMat);
+  meshPoints = new THREE.Points(geo, ptsMat);
+  shapeGroup.add(meshSolid, meshWire, meshPoints);
+  applyScaleAndRenderMode();
+  document.body.classList.toggle('form-torus', STATE.form === 'torus');
+}
+function applyScaleAndRenderMode() {
+  shapeGroup.scale.setScalar(STATE.scale);
+  if (meshSolid) meshSolid.visible = STATE.render === 'solid';
+  if (meshWire) meshWire.visible = STATE.render === 'wire';
+  if (meshPoints) meshPoints.visible = STATE.render === 'points';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  4 · CAMÉRA — observateur libre à 360°, zoom quasi illimité, aucun
+//      retour automatique (contrairement à omchawatch-3d-proto.html :
+//      ici c'est un outil d'inspection, pas un affichage ambiant — la
+//      vue reste exactement où l'utilisateur la laisse). Même logique
+//      "maison" (coordonnées polaires + drag/molette/pincement), sans
+//      dépendance externe (OrbitControls).
+// ═══════════════════════════════════════════════════════════════════
+const cam = { theta: 0.6, phi: 1.15, radius: 4.6 };
+const RADIUS_MIN = 1.3, RADIUS_MAX = 45;
+const PHI_MIN = 0.03, PHI_MAX = Math.PI - 0.03;
+let dragging = false, lastPointer = null, pinchStartDist = null, pinchStartRadius = null;
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function applyCamera() {
+  camera.position.set(
+    cam.radius * Math.sin(cam.phi) * Math.sin(cam.theta),
+    cam.radius * Math.cos(cam.phi),
+    cam.radius * Math.sin(cam.phi) * Math.cos(cam.theta)
+  );
+  camera.lookAt(0, 0, 0);
+  halo.position.set(0,0,0);
+}
+function onPointerDown(e){ if (e.isPrimary===false) return; dragging=true; lastPointer={x:e.clientX,y:e.clientY}; canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId); }
+function onPointerMove(e){
+  if (!dragging || !lastPointer) return;
+  const dx = e.clientX-lastPointer.x, dy = e.clientY-lastPointer.y;
+  lastPointer = { x: e.clientX, y: e.clientY };
+  cam.theta -= dx*0.0062;               // libre, jamais borné : 360° dans les 2 sens
+  cam.phi = clamp(cam.phi - dy*0.0052, PHI_MIN, PHI_MAX);
+}
+function onPointerUp(){ dragging=false; lastPointer=null; }
+function onWheel(e){ e.preventDefault(); cam.radius = clamp(cam.radius + e.deltaY*0.0065*cam.radius, RADIUS_MIN, RADIUS_MAX); }
+canvas.addEventListener('pointerdown', onPointerDown);
+canvas.addEventListener('pointermove', onPointerMove);
+window.addEventListener('pointerup', onPointerUp);
+canvas.addEventListener('wheel', onWheel, { passive:false });
+canvas.addEventListener('touchstart', e => { if (e.touches.length===2){ pinchStartDist=touchDist(e.touches); pinchStartRadius=cam.radius; } }, { passive:true });
+canvas.addEventListener('touchmove', e => { if (e.touches.length===2 && pinchStartDist){ cam.radius = clamp(pinchStartRadius*(pinchStartDist/touchDist(e.touches)), RADIUS_MIN, RADIUS_MAX); } }, { passive:true });
+canvas.addEventListener('touchend', () => { pinchStartDist=null; });
+function touchDist(t){ const dx=t[0].clientX-t[1].clientX, dy=t[0].clientY-t[1].clientY; return Math.hypot(dx,dy); }
+
+function resetView(){ cam.theta = 0.6; cam.phi = 1.15; cam.radius = 4.6; }
+
+// ═══════════════════════════════════════════════════════════════════
+//  5 · UI
+// ═══════════════════════════════════════════════════════════════════
+function bindSlider(id, valId, fmt, onInput) {
+  const el = document.getElementById(id), vEl = document.getElementById(valId);
+  el.addEventListener('input', () => { const v = parseFloat(el.value); vEl.textContent = fmt(v); onInput(v); });
+}
+bindSlider('detailSlider', 'detailVal', v => Math.round(v)+'%', v => { STATE.detail = v; buildGeometry(); });
+bindSlider('scaleSlider', 'scaleVal', v => v.toFixed(2), v => { STATE.scale = v; applyScaleAndRenderMode(); });
+bindSlider('tubeSlider', 'tubeVal', v => v.toFixed(2), v => { STATE.tube = v; buildGeometry(); });
+bindSlider('hueSlider', 'hueVal', v => Math.round(v)+'°', v => { STATE.hue = v; refreshColors(); });
+bindSlider('glowSlider', 'glowVal', v => v.toFixed(2), v => { STATE.glow = v; solidMat.uniforms.uGlow.value = v; });
+bindSlider('spinSlider', 'spinVal', v => v.toFixed(2), v => { STATE.spin = v; });
+bindSlider('distortSlider', 'distortVal', v => v.toFixed(2), v => { STATE.distort = v; solidMat.uniforms.uDistortAmount.value = v; });
+bindSlider('distortSpeedSlider', 'distortSpeedVal', v => v.toFixed(2), v => { STATE.distortSpeed = v; solidMat.uniforms.uDistortSpeed.value = v; });
+
+function refreshColors() {
+  solidMat.uniforms.uColorA.value = hueToRGB(STATE.hue, 0.65, 0.42);
+  solidMat.uniforms.uColorB.value = hueToRGB((STATE.hue+70)%360, 0.75, 0.62);
+  halo.material.color = hueToRGB(STATE.hue, 0.7, 0.6);
+}
+
+document.getElementById('formSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  STATE.form = b.dataset.form;
+  document.querySelectorAll('#formSeg button').forEach(x => x.classList.toggle('on', x===b));
+  buildGeometry();
+});
+document.getElementById('renderSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  STATE.render = b.dataset.render;
+  document.querySelectorAll('#renderSeg button').forEach(x => x.classList.toggle('on', x===b));
+  applyScaleAndRenderMode();
+});
+document.getElementById('starsToggle').addEventListener('click', e => {
+  STATE.stars = !STATE.stars;
+  e.target.classList.toggle('on', STATE.stars);
+  stars.visible = STATE.stars;
+});
+document.getElementById('resetBtn').addEventListener('click', resetView);
+
+// ═══════════════════════════════════════════════════════════════════
+//  6 · BOUCLE DE RENDU
+// ═══════════════════════════════════════════════════════════════════
+function sizeRenderer() {
+  const stage = document.getElementById('stage');
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / Math.max(1, h);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', sizeRenderer);
+
+const clock = new THREE.Clock();
+function loop() {
+  const dt = clock.getDelta(), t = clock.elapsedTime;
+  shapeGroup.rotation.y += STATE.spin * dt;
+  solidMat.uniforms.uTime.value = t;
+  applyCamera();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+refreshColors();
+buildGeometry();
+applyScaleAndRenderMode();
+sizeRenderer();
+loop();
+</script>
+</body>
+</html>

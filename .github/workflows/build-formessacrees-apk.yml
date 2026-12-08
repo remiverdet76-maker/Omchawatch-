@@ -1,0 +1,99 @@
+name: Build Formes Sacrées APK
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - 'FormesSacrees/www/**'
+      - 'FormesSacrees/android/**'
+      - 'FormesSacrees/package.json'
+      - 'FormesSacrees/package-lock.json'
+      - 'FormesSacrees/capacitor.config.json'
+      - '.github/workflows/build-formessacrees-apk.yml'
+
+permissions:
+  contents: write   # requis pour publier/mettre à jour la Release ci-dessous
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: FormesSacrees/package-lock.json
+
+      - name: Install dependencies
+        working-directory: FormesSacrees
+        run: npm ci
+
+      - name: Install stable debug keystore
+        # Même keystore de debug fixe que les autres builds (OmcVibe/
+        # OmchaWatch/MorseCosmos) : signature stable d'un run à l'autre,
+        # pour que chaque nouvel APK se pose comme une mise à jour en
+        # place plutôt que d'exiger une désinstallation.
+        run: |
+          mkdir -p ~/.android
+          cp .github/ci-debug.keystore ~/.android/debug.keystore
+
+      - name: Sync Capacitor Android project
+        working-directory: FormesSacrees
+        run: npx cap sync android
+
+      - name: Bump version (versionCode unique par build)
+        # Android refuse d'installer une "mise à jour" dont le versionCode
+        # est identique/inférieur à la version déjà en place — calé sur le
+        # numéro de run GitHub Actions, toujours strictement croissant
+        # (même correctif que build-omchawatch-apk.yml/MorseCosmos).
+        working-directory: FormesSacrees/android
+        run: |
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }} (${GITHUB_SHA::7})\"/" app/build.gradle
+          grep -n "versionCode\|versionName" app/build.gradle
+
+      - name: Build debug APK
+        working-directory: FormesSacrees/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FormesSacrees-debug-apk
+          path: FormesSacrees/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      # Même correctif que les autres workflows (#201) : un artefact
+      # GitHub Actions exige d'être connecté à GitHub ET télécharge un
+      # .zip (inutilisable directement sur mobile) ; une Release GitHub
+      # sert le .apk BRUT et ne périme jamais. Tag toujours réécrit
+      # ("formessacrees-latest") : UN SEUL lien stable à garder en favori,
+      # qui pointe toujours vers le dernier build.
+      - name: Publish/update the "latest" Release with the raw APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: formessacrees-latest
+          name: "Formes Sacrées — dernière version (build ${{ github.run_number }})"
+          body: |
+            Build automatique le plus récent, depuis le commit ${{ github.sha }}.
+            Télécharge directement le fichier `.apk` ci-dessous et installe-le
+            (Android demandera peut-être d'autoriser "Sources inconnues" pour ce
+            navigateur — normal pour un .apk qui ne vient pas du Play Store).
+          files: FormesSacrees/android/app/build/outputs/apk/debug/*.apk
+          prerelease: true
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
