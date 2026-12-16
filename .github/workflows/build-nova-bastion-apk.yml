@@ -1,0 +1,54 @@
+name: Build Nova Bastion APK
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - 'NovaBastion/www/**'
+      - 'NovaBastion/android/**'
+      - 'NovaBastion/package.json'
+      - 'NovaBastion/package-lock.json'
+      - 'NovaBastion/capacitor.config.json'
+      - '.github/workflows/build-nova-bastion-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: NovaBastion/package-lock.json
+
+      - name: Install dependencies
+        working-directory: NovaBastion
+        run: npm ci
+
+      - name: Sync Capacitor Android project
+        working-directory: NovaBastion
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: NovaBastion/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaBastion-debug-apk
+          path: NovaBastion/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 30

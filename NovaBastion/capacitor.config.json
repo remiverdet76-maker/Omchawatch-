@@ -1,0 +1,10 @@
+{
+	"appId": "org.watcha.novabastion",
+	"appName": "Nova Bastion",
+	"webDir": "www",
+	"backgroundColor": "#060818",
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#060818"
+	}
+}
