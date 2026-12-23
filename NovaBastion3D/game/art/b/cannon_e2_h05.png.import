@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/cannon_e2_h05.png-0f8d008afb6d892c0e5c5387cf8
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

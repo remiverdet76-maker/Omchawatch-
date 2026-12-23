@@ -6,6 +6,12 @@ import math
 from lib import *
 
 TAU = math.tau
+PH = 0.0  # phase d'animation (0..1)
+
+
+def set_phase(v):
+    global PH
+    PH = v
 
 
 class Pal:
@@ -37,7 +43,7 @@ class Pal:
         self.glass = mat('glass', tuple(c*0.6 for c in hexc(d['energy'])), rough=0.08, trans=0.6, coat=1.0, alpha=0.75)
         self.trim_rgb = hexc(d['trim'])
         self.energy_rgb = hexc(d['energy'])
-        self.crystal = mat('crystal', hexc('#ff4fd0'), rough=0.08, trans=0.55, emit=hexc('#ff4fd0'), estr=1.2, coat=1)
+        self.crystal = mat('crystal', hexc('#ff4fd0'), rough=0.08, trans=0.55, emit=hexc('#ff4fd0'), estr=1.2 + 0.5 * math.sin(PH * TAU), coat=1)
         self.plasma = mat('plasma', hexc('#3fe4ff'), rough=0.05, trans=0.5, emit=hexc('#3fe4ff'), estr=2, coat=1)
         self.ground = mat('pad', hexc('#2a3042' if not enemy else '#3a2a28'), metal=0.4, rough=0.6)
 
@@ -92,9 +98,9 @@ def b_core(P):
     z += 0.12
     sphere(0, 0, z + 0.1, 0.52, P.glass, sz=0.95)
     sphere(0, 0, z + 0.12, 0.27, P.energy)
-    torus(0, 0, z + 0.2, 0.7, 0.03, P.trim, rot=(math.radians(18), math.radians(-10), 0))
+    torus(0, 0, z + 0.2, 0.7, 0.03, P.trim, rot=(math.radians(18), math.radians(-10), PH * TAU))
     if t >= 2:
-        torus(0, 0, z + 0.22, 0.82, 0.025, P.accent, rot=(math.radians(-25), math.radians(30), 0))
+        torus(0, 0, z + 0.22, 0.82, 0.025, P.accent, rot=(math.radians(-25), math.radians(30), -PH * TAU))
     if t >= 1:
         for sx in (-1, 1):
             cyl(sx * 0.5, sx * 0.5, z, 0.04, 0.9 + t * 0.15, P.steel, verts=12, bevel=0)
@@ -127,7 +133,7 @@ def b_mine(P):
     for k in range(3):
         zz = z + 0.35 + (k + 1) * h / 3.2
         box(bx, by, zz, 0.6, 0.6, 0.05, P.dark, bevel=0.01)
-    box(bx, by, z + 0.35 + h, 0.7, 0.7, 0.22, P.accent, bevel=0.05)
+    box(bx, by, z + 0.35 + h, 0.7, 0.7, 0.22, P.accent, bevel=0.05, rot=PH * math.pi / 2)
     sphere(bx, by, z + 0.35 + h + 0.32, 0.09, P.trim)
     cyl(bx, by, z + 0.35, 0.12, h, P.armor2, verts=16)
     # bras de transfert vers les cristaux
@@ -147,12 +153,12 @@ def b_reactor(P):
     cyl(0, 0, z + 0.22, 0.82, h, P.armor, verts=48, bevel=0.05)
     for k in range(2):
         torus(0, 0, z + 0.45 + k * 0.4, 0.83, 0.04, P.trim)
-    ring_of(8, 0.84, lambda x, y, zz, a: box(x, y, z + 0.22, 0.1, 0.1, h, P.dark, bevel=0.02, rot=a), phase=0.2)
+    ring_of(8, 0.84, lambda x, y, zz, a: box(x, y, z + 0.22, 0.1, 0.1, h, P.dark, bevel=0.02, rot=a), phase=0.2 + PH * TAU / 8)
     zt = z + 0.22 + h
     cyl(0, 0, zt, 0.7, 0.1, P.dark, verts=48)
     sphere(0, 0, zt + 0.1, 0.62, P.glass, sz=0.75)
-    sphere(0, 0, zt + 0.18, 0.36, P.plasma)
-    sphere(0, 0, zt + 0.18, 0.18, P.energy)
+    sphere(0, 0, zt + 0.18, 0.36 * (1 + 0.1 * math.sin(PH * TAU)), P.plasma)
+    sphere(0, 0, zt + 0.18, 0.18 * (1 + 0.25 * math.sin(PH * TAU)), P.energy)
     light_point(0, 0, zt + 0.25, hexc('#3fe4ff'), power=70, radius=0.3)
     # tuyaux
     for a in (0.6, 2.2):
@@ -260,7 +266,7 @@ def b_lab(P):
     cyl(0, 0, z, 0.25, 0.45, P.dark, verts=24)
     sphere(0, 0, z + 0.55, 0.16, P.energy)
     for k in range(3):
-        torus(0, 0, z + 0.55, 0.38, 0.018, P.trim, rot=(math.radians(70), 0, k * math.pi / 3))
+        torus(0, 0, z + 0.55, 0.38, 0.018, P.trim, rot=(math.radians(70), 0, k * 2 * math.pi / 3 + PH * 2 * math.pi / 3))
     light_point(0, 0, z + 0.55, P.energy_rgb, power=45, radius=0.2)
     box(-0.9, 0.9, z - 0.35, 0.3, 0.3, 0.9 + t * 0.15, P.armor2, bevel=0.03)
     o = cyl(-0.9, 0.9, z + 0.6 + t * 0.15, 0.3, 0.05, P.steel, verts=24, bevel=0)
@@ -425,9 +431,11 @@ SIZE = dict(core=4, mine=3, reactor=3, silo=3, tank=3, hub=2, yard=3, camp=3, la
 
 # ============================================================ UNITÉS (camp joueur)
 TEAM = dict(body='#2a9fd8', dark='#1b2a44', light='#e8f6ff', glow='#46eaff')
+PIRATE = dict(body='#c8382a', dark='#2a1414', light='#f0d8c8', glow='#ff7a2a')
 
 
-def umats():
+def umats(team=None):
+    TEAM = team or globals()['TEAM']
     return dict(body=mat('ubody', hexc(TEAM['body']), metal=0.3, rough=0.35, coat=0.6),
                 dark=mat('udark', hexc(TEAM['dark']), metal=0.6, rough=0.45),
                 light=mat('ulight', hexc(TEAM['light']), metal=0.1, rough=0.3, coat=0.6),
@@ -569,8 +577,15 @@ def noise_mat(name, c1, c2, scale=3.0, rough=0.85, metal=0.0, bump=0.3):
 def ground(theme, N=28, seed=5):
     import random
     random.seed(seed)
-    home = theme == 'home'
-    if home:
+    home = theme in ('home', 'outpost')
+    if theme == 'outpost':
+        top = noise_mat('gtop', hexc('#3a5870'), hexc('#7aa0b8'), scale=0.35)
+        side = noise_mat('gside', hexc('#2a3a50'), hexc('#5a7a94'), scale=0.8, bump=0.6)
+        crater = mat('gcr', hexc('#2a4058'), rough=0.95)
+        panel = mat('gpanel', hexc('#6a88a8'), metal=0.55, rough=0.4, coat=0.3)
+        panel2 = mat('gpanel2', hexc('#5a7898'), metal=0.55, rough=0.45)
+        glow = mat('gglow', hexc('#9ff0ff'), emit=hexc('#9ff0ff'), estr=3)
+    elif home:
         top = noise_mat('gtop', hexc('#2e3350'), hexc('#4a4f6e'), scale=0.35)
         side = noise_mat('gside', hexc('#2a2438'), hexc('#4a4258'), scale=0.8, bump=0.6)
         crater = mat('gcr', hexc('#262a40'), rough=0.95)

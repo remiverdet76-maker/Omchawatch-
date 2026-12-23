@@ -63,24 +63,45 @@ jobs:
           ./godot --headless --path NovaBastion3D/game --import || true
           ./godot --headless --path NovaBastion3D/game --import
 
-      - name: Smoke test (sector 1 battle, headless)
+      - name: Smoke tests (battle, boss, pirate defense, replay determinism, codes)
         run: |
-          timeout 300 ./godot --headless --path NovaBastion3D/game -- scen=battle lv=1 speed=4 shot=/tmp/ci 2>&1 | tee smoke.log || true
-          grep "BATTLE stars=" smoke.log
+          G="./godot --headless --path NovaBastion3D/game --"
+          timeout 300 $G scen=battle lv=6 rich=1 speed=6 replay_check=1 2>&1 | tee smoke.log || true
+          timeout 300 $G scen=defense rich=1 speed=6 replay_check=1 2>&1 | tee -a smoke.log || true
+          timeout 120 $G scen=codes rich=1 2>&1 | tee -a smoke.log || true
+          grep -q "BATTLE mode=sector" smoke.log
+          grep -q "BATTLE mode=defense" smoke.log
+          test "$(grep -c 'REPLAY .* OK' smoke.log)" = 2
+          grep -q "import=true" smoke.log
+          ! grep -q "SCRIPT ERROR" smoke.log
 
-      - name: Export Android APK
+      - name: Export Android APK (release if a signing key is configured, debug otherwise)
+        env:
+          KS_B64: ${{ secrets.NB_KEYSTORE_BASE64 }}
+          KS_USER: ${{ secrets.NB_KEYSTORE_ALIAS }}
+          KS_PASS: ${{ secrets.NB_KEYSTORE_PASSWORD }}
         run: |
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
           mkdir -p NovaBastion3D/game/build
-          ./godot --headless --path NovaBastion3D/game --export-debug "Android" "$PWD/NovaBastion3D-debug.apk"
-          ls -la NovaBastion3D-debug.apk
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$HOME/release.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/release.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KS_USER"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KS_PASS"
+            ./godot --headless --path NovaBastion3D/game --export-release "Android" "$PWD/NovaBastion3D.apk"
+            echo "KIND=release" >> "$GITHUB_ENV"
+          else
+            ./godot --headless --path NovaBastion3D/game --export-debug "Android" "$PWD/NovaBastion3D.apk"
+            echo "KIND=debug" >> "$GITHUB_ENV"
+          fi
+          ls -la NovaBastion3D.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NovaBastion3D-debug-apk
-          path: NovaBastion3D-debug.apk
+          name: NovaBastion3D-apk
+          path: NovaBastion3D.apk
 
       - name: Publish APK as a GitHub release
         env:
@@ -88,7 +109,7 @@ jobs:
         run: |
           TAG=nova-bastion-3d-latest
           gh release delete "$TAG" --cleanup-tag -y --repo "$GITHUB_REPOSITORY" || true
-          gh release create "$TAG" NovaBastion3D-debug.apk --repo "$GITHUB_REPOSITORY" \
+          gh release create "$TAG" NovaBastion3D.apk --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease \
             --title "Nova Bastion 3D — Godot (dernière version)" \
-            --notes "APK de debug compilé automatiquement avec Godot ${GODOT_VERSION} depuis $GITHUB_REF_NAME ($GITHUB_SHA)."
+            --notes "APK ($KIND) compilé automatiquement avec Godot ${GODOT_VERSION} depuis $GITHUB_REF_NAME ($GITHUB_SHA)."

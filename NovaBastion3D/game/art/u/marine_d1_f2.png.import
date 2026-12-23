@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/marine_d1_f2.png-1828c76c4d536703fa5483d86b26
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

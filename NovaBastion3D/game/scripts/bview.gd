@@ -18,9 +18,11 @@ var drone: Sprite2D
 var key := ""
 var tsec := 0.0
 var last_hp := -1.0
-var last_hit := false
+var last_hit := 0
 var last_anim := true
 var last_sel := false
+var anim_f := -1
+var animated := false
 
 class Overlay extends Node2D:
 	var host
@@ -83,8 +85,10 @@ func refresh() -> void:
 	seg_y.visible = false
 	scaf.visible = false
 	base.modulate = Color.WHITE
+	animated = false
 	if dead:
-		Art.apply(base, "b/rubble%d" % mini(s, 4))
+		Art.apply(base, "b/rubble%d" % mini(s, 4) if not b.trap else "")
+		base.visible = not b.trap
 		return
 	if t == "rock":
 		Art.apply(base, "b/rock")
@@ -105,6 +109,8 @@ func refresh() -> void:
 		if t == "laser" or t == "cannon":
 			head.visible = true
 			_update_head()
+	animated = not building and _l() > 0 and Art.anim_name(t, l, enemy, 0) != ""
+	anim_f = -1
 	if _l() == 0:
 		base.modulate = Color(1, 1, 1, .35)
 	if building and s >= 2:
@@ -117,6 +123,19 @@ func _update_head() -> void:
 	if head.texture != Art.tex(n):
 		Art.apply(head, n)
 
+func _animate() -> void:
+	if not animated or ghost:
+		return
+	var f := int(tsec * 7.0 + _phase()) % 6
+	if f != anim_f:
+		anim_f = f
+		var n := Art.anim_name(_t(), maxi(1, _l()), enemy, f)
+		if n != "":
+			base.texture = Art.tex(n)
+
+func _phase() -> float:
+	return float(int(b.x) * 7 + int(b.y) * 3)
+
 func _process(dt: float) -> void:
 	tsec += dt
 	if battle:
@@ -124,13 +143,15 @@ func _process(dt: float) -> void:
 		if dead and not key.contains("|true|"):
 			key = ""
 			refresh()
+		visible = not b.hidden
 		if not dead:
+			_animate()
 			if head.visible:
 				_update_head()
-			var hl: bool = b.hit > 0
-			if hl != last_hit:
+			var hl: int = 1 if b.hit > 0 else (2 if b.frz > 0 else 0)
+			if hl != int(last_hit):
 				last_hit = hl
-				base.modulate = Color(1.8, 1.8, 1.8) if hl else Color.WHITE
+				base.modulate = [Color.WHITE, Color(1.8, 1.8, 1.8), Color(.55, .8, 1.35)][hl]
 				head.modulate = base.modulate
 		if b.hp != last_hp:
 			last_hp = b.hp
@@ -138,6 +159,7 @@ func _process(dt: float) -> void:
 		return
 	if head.visible:
 		_update_head()
+	_animate()
 	if ghost:
 		var c := Color(.6, 1, .7, .8) if ghost_ok else Color(1, .45, .45, .8)
 		base.modulate = c

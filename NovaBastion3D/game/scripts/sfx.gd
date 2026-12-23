@@ -1,11 +1,16 @@
 extends Node
-## Effets sonores et musique synthétisés au démarrage (autoload « Sfx »).
+## Effets sonores synthétisés au démarrage, musique composée et voix des unités (autoload « Sfx »).
 
 const RATE := 22050
 var streams := {}
 var last := {}
 var pool: Array[AudioStreamPlayer] = []
 var music: AudioStreamPlayer
+var voice_p: AudioStreamPlayer
+var tracks := {}
+var cur_track := "home"
+var voice_t := 0
+var fade: Tween
 
 func _ready() -> void:
 	_build()
@@ -13,10 +18,15 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		pool.append(p)
+	tracks.home = _load_ogg("res://audio/music_home.ogg", true)
+	tracks.battle = _load_ogg("res://audio/music_battle.ogg", true)
 	music = AudioStreamPlayer.new()
-	music.stream = _music()
-	music.volume_db = -9
+	music.stream = tracks.home
+	music.volume_db = -8
 	add_child(music)
+	voice_p = AudioStreamPlayer.new()
+	voice_p.volume_db = 1
+	add_child(voice_p)
 	call_deferred("update_music")
 
 func update_music() -> void:
@@ -25,6 +35,35 @@ func update_music() -> void:
 		music.play()
 	elif not on and music.playing:
 		music.stop()
+
+## Change de morceau avec un fondu (« home » ou « battle »).
+func track(k: String) -> void:
+	if k == cur_track or not tracks.has(k):
+		return
+	cur_track = k
+	if fade:
+		fade.kill()
+	fade = create_tween()
+	fade.tween_property(music, "volume_db", -40.0, .6)
+	fade.tween_callback(func():
+		music.stream = tracks[k]
+		if G.S.get("mus", true):
+			music.play())
+	fade.tween_property(music, "volume_db", -8.0 if k == "home" else -10.0, .8)
+
+## Réplique radio d'une unité (une à la fois, au plus toutes les 1,2 s).
+func voice(k: String) -> void:
+	if not G.S.get("snd", true) or not G.S.get("voice", true):
+		return
+	var t := Time.get_ticks_msec()
+	if t - voice_t < 1200 and k != "v_alert":
+		return
+	var path := "res://audio/%s.ogg" % k
+	if not ResourceLoader.exists(path):
+		return
+	voice_t = t
+	voice_p.stream = load(path)
+	voice_p.play()
 
 func play(k: String, vol := 0.0) -> void:
 	if not G.S.get("snd", true) or not streams.has(k):
@@ -131,40 +170,8 @@ func _build() -> void:
 		var fs := [440, 370, 311, 220]
 		for i in 4: b.tone(fs[i], fs[i] * .98, .35, "tri", .3, i * .16))
 
-func _music() -> AudioStreamWAV:
-	# Nappe d'ambiance : 4 accords de 6 s, filtrée, en boucle.
-	var chords := [[73.4, 110, 174.6, 220], [58.3, 116.5, 174.6, 233], [87.3, 130.8, 174.6, 261.6], [65.4, 130.8, 196, 246.9]]
-	const MR := 11025
-	var seg := 6.0
-	var total := int(seg * chords.size() * MR)
-	var d := PackedFloat32Array()
-	d.resize(total)
-	var ph := [0.0, 0.0, 0.0, 0.0]
-	var lp := 0.0
-	for i in total:
-		var t := float(i) / MR
-		var ci := int(t / seg)
-		var local := fmod(t, seg) / seg
-		var nxt: Array = chords[(ci + 1) % chords.size()]
-		var cur: Array = chords[ci]
-		var x := 0.0
-		for v in 4:
-			var f: float = lerp(float(cur[v]), float(nxt[v]), smoothstep(0.85, 1.0, local)) * (1.0 + (v - 1.5) * 0.0035)
-			ph[v] += f / MR
-			var fr: float = ph[v] - floor(ph[v])
-			var w := sin(ph[v] * TAU) if v % 2 == 0 else 4.0 * absf(fr - 0.5) - 1.0
-			x += w * (0.55 if v == 0 else 0.35)
-		var cutoff := 500.0 + 300.0 * sin(t * TAU * 0.07)
-		lp += clampf(TAU * cutoff / MR, 0, 1) * (x - lp)
-		d[i] = lp * 0.22
-	var b := PackedByteArray()
-	b.resize(total * 2)
-	for i in total:
-		b.encode_s16(i * 2, int(clampf(d[i], -1, 1) * 32000))
-	var s := AudioStreamWAV.new()
-	s.format = AudioStreamWAV.FORMAT_16_BITS
-	s.mix_rate = MR
-	s.data = b
-	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	s.loop_end = total - 1
-	return s
+func _load_ogg(path: String, loop: bool) -> AudioStream:
+	var st = load(path)
+	if st is AudioStreamOggVorbis:
+		st.loop = loop
+	return st

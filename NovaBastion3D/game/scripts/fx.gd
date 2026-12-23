@@ -10,6 +10,7 @@ var texts := []
 var shake_amt := 0.0
 var font: Font
 var battle = null
+var glow_tex: Texture2D
 
 class AddLayer extends Node2D:
 	var host
@@ -41,6 +42,14 @@ func bolt(pts: PackedVector2Array, col: Color, life: float) -> void:
 
 func strike_mark(p: Vector2, r: float, delay: float) -> void:
 	items.append({"k": "strike", "p": p, "r": r, "t": 0.0, "del": delay, "life": delay + .6})
+
+## Zone de sort persistante (rayon en cases).
+func zone(p: Vector2, r: float, col: Color, life: float) -> void:
+	items.append({"k": "zone", "p": p, "r": r * D.HW * 1.42, "col": col, "t": 0.0, "life": life})
+
+## Éclairage dynamique (halo additif qui illumine les alentours).
+func light(p: Vector2, r: float, col: Color, life: float) -> void:
+	items.append({"k": "light", "p": p, "r": r, "col": col, "t": 0.0, "life": life})
 
 func flash(p: Vector2, r: float, col: Color, life := .25) -> void:
 	items.append({"k": "flash", "p": p, "r": r, "col": col, "t": 0.0, "life": life})
@@ -125,6 +134,22 @@ func _draw_add(c: CanvasItem) -> void:
 	for e in items:
 		var k: float = e.t / e.life
 		match e.k:
+			"light":
+				if glow_tex:
+					var a := (1.0 - k) * (1.0 - k) * .7
+					var r: float = e.r
+					c.draw_set_transform(e.p, 0, Vector2(1, .55))
+					c.draw_texture_rect(glow_tex, Rect2(-r, -r, r * 2, r * 2), false, Color(e.col, a))
+					c.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+					c.draw_texture_rect(glow_tex, Rect2(e.p - Vector2(r, r) * .5, Vector2(r, r)), false, Color(e.col, a * .8))
+			"zone":
+				var fade := minf(1.0, (e.life - e.t) * 2.0) * minf(1.0, e.t * 4.0)
+				var pulse := .5 + .5 * sin(e.t * 6.0)
+				c.draw_set_transform(e.p, 0, Vector2(1, .5))
+				c.draw_circle(Vector2.ZERO, e.r, Color(e.col, (.10 + .06 * pulse) * fade))
+				c.draw_arc(Vector2.ZERO, e.r, 0, TAU, 64, Color(e.col, .8 * fade), 6)
+				c.draw_arc(Vector2.ZERO, e.r * (.3 + .7 * fmod(e.t * .8, 1.0)), 0, TAU, 48, Color(e.col, .5 * fade), 4)
+				c.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 			"beam":
 				var a := 1.0 - k
 				c.draw_line(e.a, e.b, Color(e.col, .35 * a), e.w * 3.2)

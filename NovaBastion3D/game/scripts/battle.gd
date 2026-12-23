@@ -1,7 +1,11 @@
 extends RefCounted
-## Simulation des combats : génération des bases ennemies, IA des troupes et des défenses.
+## Simulation des combats : génération des bases, IA des troupes et des défenses, héros, sorts, pièges,
+## défense de la colonie contre les pirates et rediffusions.
+## La simulation est déterministe : une partie se rejoue à l'identique à partir de sa configuration
+## (cfg) et de la liste horodatée des actions (events).
 
 signal ended
+signal spawned(u)
 
 class BB:
 	var id: int
@@ -20,6 +24,10 @@ class BB:
 	var ld := {"cr": 0.0, "pl": 0.0}
 	var rl := 0.0
 	var view = null
+	var trap := false
+	var hidden := false
+	var frz := 0.0
+	var dmul := 1.0
 	func center() -> Vector2:
 		return Vector2(x + s / 2.0, y + s / 2.0)
 
@@ -30,6 +38,8 @@ class BU:
 	var hp: float
 	var mhp: float
 	var lv: int
+	var dmg := 0.0
+	var spd := 1.0
 	var cd := 0.0
 	var ox := 0.0
 	var oy := 0.0
@@ -43,20 +53,46 @@ class BU:
 	var dir := 7
 	var ph := 0.0
 	var air := false
+	var pirate := false
+	var stun := 0.0
+	var haste := 0.0
 	var view = null
 
+## Effets muets (résolution instantanée d'une défense, tests).
+class NullFx:
+	var battle = null
+	func beam(_a, _b, _c, _w, _l) -> void: pass
+	func orb(_a, _b, _r, _c, _l) -> void: pass
+	func ring(_p, _a, _b, _c, _l) -> void: pass
+	func bolt(_p, _c, _l) -> void: pass
+	func strike_mark(_p, _r, _d) -> void: pass
+	func flash(_p, _r, _c, _l = .25) -> void: pass
+	func burst(_p, _c, _n = 16, _s = 180.0) -> void: pass
+	func puff(_p, _n = 6, _s = 20.0) -> void: pass
+	func trail(_p) -> void: pass
+	func boom(_p, _s = 1.0) -> void: pass
+	func shake(_a) -> void: pass
+	func text(_p, _s, _c) -> void: pass
+	func zone(_p, _r, _c, _l) -> void: pass
+	func light(_p, _r, _c, _l) -> void: pass
+
 const N := D.N
+const DT := 1.0 / 30.0
+var cfg := {}
 var mode := "sector"
 var lv := 1
 var cl := 1
 var bs: Array[BB] = []
 var units: Array[BU] = []
 var proj: Array = []
+var zones: Array = []
 var occ := PackedInt32Array()
 var dep := PackedByteArray()
 var t_left := 180.0
 var avail := {}
 var used := {}
+var spells := {}
+var sp_used := {}
 var sel := ""
 var strike := 0
 var has_strike := false
@@ -71,9 +107,24 @@ var shown := false
 var zone := 3.0
 var pending = null
 var name := ""
-var fx = null            # nœud d'effets (main.gd fournit beam/boom/etc.)
+var fx = null
 var path_budget := 0
 var deployed_any := false
+var rng: D.Rng
+var tick := 0
+var events: Array = []      # [tick, type, a, x, y]
+var ev_i := 0
+var watch := false          # le joueur regarde (défense ou rediffusion) : pas d'action possible
+var replay := false
+var defense := false        # les pirates attaquent la colonie du joueur
+var quiet := false
+var shield := 0.0
+var shield_max := 0.0
+var hero: BU = null
+var hero_lv := 0
+var power := 0              # 1 = pouvoir du héros disponible
+var voiced := {}
+var boss: BB = null
 
 # ------------------------------------------------------------------ génération
 static func gen_base(level: int, seed: int, raid_cl: int) -> Dictionary:
@@ -104,8 +155,9 @@ static func gen_base(level: int, seed: int, raid_cl: int) -> Dictionary:
 	var jit := func(l: int) -> int:
 		return clampi(l + (-1 if r.next() < .25 else 0), 1, 8)
 	var c0 := N / 2 - 2
+	var boss_lv := level % 6 == 0 and raid_cl == 0
 	put.call("core", c0, c0, cl)
-	var R := 4 + mini(3, level / 6)
+	var R := 4 + mini(3, level / 6) + (1 if boss_lv else 0)
 	var lo := N / 2 - R
 	var hi := N / 2 + R
 	var in_ring := func(x: int, y: int, s: int) -> bool:
@@ -144,6 +196,8 @@ static func gen_base(level: int, seed: int, raid_cl: int) -> Dictionary:
 			put.call(t, best.x, best.y, jit.call(l))
 	var L := func(t: String) -> int:
 		return D.B[t].lim[mini(cl, 8) - 1]
+	if boss_lv:
+		place.call("boss", level / 6 * 2, "in", place)
 	var n_def := {}
 	if raid_cl:
 		n_def = {"laser": L.call("laser"), "cannon": L.call("cannon"), "missile": L.call("missile"), "arc": L.call("arc")}
@@ -158,7 +212,6 @@ static func gen_base(level: int, seed: int, raid_cl: int) -> Dictionary:
 	for t in ["laser", "cannon", "missile", "arc"]:
 		for i in n_def[t]:
 			defs.append(t)
-	# mélange déterministe
 	for i in range(defs.size() - 1, 0, -1):
 		var j := int(r.next() * (i + 1))
 		var tmp = defs[i]
@@ -187,33 +240,82 @@ static func gen_base(level: int, seed: int, raid_cl: int) -> Dictionary:
 		place.call("camp", dl, "out", place)
 	if level >= 8 or raid_cl >= 3:
 		place.call("lab", dl, "out", place)
+	if level >= 10 or raid_cl >= 3:
+		place.call("forge", mini(4, dl / 2 + 1), "out", place)
 	place.call("hub", 1, "out", place)
 	place.call("hub", 1, "out", place)
+	# pièges cachés, entre les défenses et autour du noyau
+	var traps := []
+	var tl := clampi(dl / 2 + 1, 1, 4)
+	var eff := level if raid_cl == 0 else raid_cl * 3
+	for i in mini(6, eff / 3):
+		traps.append("trap_pmine")
+	for i in mini(3, maxi(0, (eff - 5) / 4)):
+		traps.append("trap_stasis")
+	for i in mini(3, maxi(0, (eff - 8) / 4)):
+		traps.append("trap_amine")
+	for t in traps:
+		for k in 40:
+			var x := lo - 3 + int(r.next() * (hi - lo + 6))
+			var y := lo - 3 + int(r.next() * (hi - lo + 6))
+			if x >= 2 and y >= 2 and x < N - 2 and y < N - 2 and o[y * N + x] < 0:
+				put.call(t, x, y, tl)
+				break
 	var loot_base: float = D.nice(1400 * pow(1.85, cl - 1)) * (.8 + r.next() * .5) if raid_cl else float(D.nice(450 * pow(1.3, level - 1)))
+	if boss_lv:
+		loot_base *= 2.0
 	return {"bs": out, "cl": cl, "dl": dl, "loot": {"cr": round(loot_base), "pl": round(loot_base * (.9 + r.next() * .2))}}
 
 # ------------------------------------------------------------------ démarrage
-func setup(p_mode: String, p_lv: int) -> void:
-	mode = p_mode
-	lv = p_lv
-	var ccl := G.core_lvl()
-	var seed := lv * 7919 + 101 if mode == "sector" else randi()
-	var g := gen_base(lv if mode == "sector" else ccl * 3 - 1, seed, ccl if mode == "raid" else 0)
-	cl = g.cl
-	loot = g.loot
+## cfg : mode (sector|raid|pvp|defense), lv, seed, base, army, ulv, hero, spells, strike, thrust, armor, optics,
+## shield, cl, name, loot, events (rediffusion), replay.
+func setup(p_cfg: Dictionary) -> void:
+	cfg = p_cfg
+	mode = cfg.mode
+	lv = int(cfg.get("lv", 1))
+	replay = cfg.get("replay", false)
+	defense = mode == "defense"
+	watch = replay or defense
+	rng = D.Rng.new(int(cfg.seed) ^ 0x5bd1e995)
+	if fx == null:
+		fx = NullFx.new()
+	var g := {}
+	if mode == "sector" or mode == "raid":
+		g = gen_base(lv if mode == "sector" else int(cfg.cl) * 3 - 1, int(cfg.seed), int(cfg.cl) if mode == "raid" else 0)
+		cl = g.cl
+		loot = g.loot
+	else:
+		var lst := []
+		for d in cfg.base:
+			lst.append(d)
+		g = {"bs": lst}
+		cl = int(cfg.get("cl", 1))
+		loot = cfg.get("loot", {"cr": 0.0, "pl": 0.0}).duplicate()
+	var hp_mul := 1.0 + 0.08 * int(cfg.get("armor", 0))
+	var dmg_mul := 1.0 + 0.06 * int(cfg.get("optics", 0))
+	var i := 0
 	for d in g.bs:
+		var t: String = d.t
+		if not D.B.has(t) or t == "rock" or int(d.l) <= 0 or D.B[t].get("outpost", false):
+			continue
 		var b := BB.new()
-		b.id = d.id
-		b.t = d.t
-		b.x = d.x
-		b.y = d.y
-		b.l = d.l
-		b.s = D.B[b.t].s
-		b.hp = D.hp_of(b.t, b.l)
+		b.id = i
+		i += 1
+		b.t = t
+		b.x = int(d.x)
+		b.y = int(d.y)
+		b.l = int(d.l)
+		b.s = D.B[t].s
+		b.trap = D.B[t].cat == "trap"
+		b.hidden = b.trap and not defense
+		b.hp = D.hp_of(t, b.l) * hp_mul
 		b.mhp = b.hp
-		b.cd = randf() * .8
-		b.ang = randf() * TAU
+		b.dmul = dmg_mul
+		b.cd = rng.next() * .8
+		b.ang = rng.next() * TAU
 		bs.append(b)
+		if t == "boss":
+			boss = b
 	var share := func(f: float, r: String, t: String) -> void:
 		var list := bs.filter(func(b): return b.t == t)
 		for b in list:
@@ -229,26 +331,60 @@ func setup(p_mode: String, p_lv: int) -> void:
 	dep.resize(N * N)
 	dep.fill(1)
 	for b in bs:
-		for i in range(b.x, b.x + b.s):
-			for j in range(b.y, b.y + b.s):
-				occ[j * N + i] = b.id
-		for i in range(b.x - 1, b.x + b.s + 1):
-			for j in range(b.y - 1, b.y + b.s + 1):
-				if i >= 0 and j >= 0 and i < N and j < N:
-					dep[j * N + i] = 0
+		if b.trap:
+			continue
+		for x in range(b.x, b.x + b.s):
+			for y in range(b.y, b.y + b.s):
+				occ[y * N + x] = b.id
+		for x in range(b.x - 1, b.x + b.s + 1):
+			for y in range(b.y - 1, b.y + b.s + 1):
+				if x >= 0 and y >= 0 and x < N and y < N:
+					dep[y * N + x] = 0
+	var army: Dictionary = cfg.get("army", {})
 	for u in D.UORD:
-		if int(G.S.army.get(u, 0)) > 0:
-			avail[u] = int(G.S.army[u])
-	sel = first_avail()
-	has_strike = ccl >= 2
+		if int(army.get(u, 0)) > 0:
+			avail[u] = int(army[u])
+	var reinf: Dictionary = cfg.get("reinf", {})
+	for u in reinf:
+		if D.U.has(u) and int(reinf[u]) > 0:
+			avail["r_" + u] = int(reinf[u])
+	hero_lv = int(cfg.get("hero", 0))
+	if hero_lv > 0:
+		avail["hero"] = 1
+	var sp: Dictionary = cfg.get("spells", {})
+	for k in D.SORD:
+		if int(sp.get(k, 0)) > 0:
+			spells[k] = int(sp[k])
+	has_strike = cfg.get("strike", false)
 	strike = 1 if has_strike else 0
-	total = bs.filter(func(b): return b.t != "wall").size()
-	name = "Secteur %d · %s" % [lv, D.SECT[lv - 1]] if mode == "sector" else "Avant-poste pirate"
+	shield = float(cfg.get("shield", 0))
+	shield_max = shield
+	total = bs.filter(func(b): return b.t != "wall" and not b.trap).size()
+	t_left = 150.0 if defense else 180.0
+	name = cfg.get("name", "")
+	if name == "":
+		match mode:
+			"sector":
+				name = "Secteur %d · %s" % [lv, D.SECT[lv - 1]] + (" — Vaisseau-mère" if boss else "")
+			"defense":
+				name = "Défense de la colonie"
+			_:
+				name = "Base adverse"
+	events = cfg.get("events", []).duplicate(true)
+	if defense and events.is_empty():
+		_pirate_script()
+	sel = first_avail()
 
 func first_avail() -> String:
-	for u in D.UORD:
+	for u in ["hero"] + D.UORD:
 		if avail.get(u, 0) > 0:
 			return u
+	for u in D.UORD:
+		if avail.get("r_" + u, 0) > 0:
+			return "r_" + u
+	for k in D.SORD:
+		if spells.get(k, 0) > 0:
+			return "s_" + k
 	return "strike" if strike else ""
 
 func wall_at(x: int, y: int) -> bool:
@@ -256,6 +392,74 @@ func wall_at(x: int, y: int) -> bool:
 		return false
 	var o := occ[y * N + x]
 	return o >= 0 and bs[o].t == "wall" and not bs[o].dead
+
+func _sfx(k: String, v := 0.0) -> void:
+	if not quiet:
+		Sfx.play(k, v)
+
+func _voice(k: String) -> void:
+	if quiet or voiced.has(k):
+		return
+	voiced[k] = true
+	Sfx.voice(k)
+
+# ------------------------------------------------------------------ IA des pirates (défense)
+func _edge_point(side: int, f: float) -> Vector2:
+	for depth in 8:
+		var c := 0.6 + depth * 0.5
+		var p: Vector2
+		match side:
+			0: p = Vector2(1 + f * (N - 2), c)
+			1: p = Vector2(N - c, 1 + f * (N - 2))
+			2: p = Vector2(1 + f * (N - 2), N - c)
+			_: p = Vector2(c, 1 + f * (N - 2))
+		if can_deploy_at(p.x, p.y):
+			return p
+	return Vector2(-1, -1)
+
+func _pirate_script() -> void:
+	var pool := ["marine", "looter"]
+	if cl >= 2:
+		pool.append("sapper")
+	if cl >= 3:
+		pool.append("titan")
+	if cl >= 4:
+		pool.append("fighter")
+	if cl >= 6:
+		pool.append("cruiser")
+	var room := mini(110, 10 + 9 * cl)
+	var comp := []
+	var guard := 0
+	while room > 0 and guard < 400:
+		guard += 1
+		var u: String = pool[int(rng.next() * pool.size())]
+		if D.U[u].sp <= room:
+			comp.append(u)
+			room -= D.U[u].sp
+	var order := {"titan": 0, "sapper": 1, "marine": 2, "looter": 3, "fighter": 4, "cruiser": 5}
+	comp.sort_custom(func(a, b): return order[a] < order[b])
+	var side_a := int(rng.next() * 4)
+	var side_b := (side_a + 1 + int(rng.next() * 3)) % 4
+	var t := 45
+	var n := comp.size()
+	for k in n:
+		var u: String = comp[k]
+		var air: bool = D.U[u].get("air", false)
+		var side := side_a if k < n * 0.55 else side_b
+		if air:
+			side = int(rng.next() * 4)
+		if k == int(n * 0.55):
+			t += 150
+		if air and t < 360:
+			t = 360
+		var p := _edge_point(side, 0.25 + rng.next() * 0.5)
+		if p.x < 0:
+			continue
+		events.append([t, "u", "p_" + u, snappedf(p.x, 1.0 / 64), snappedf(p.y, 1.0 / 64)])
+		t += 2 + int(rng.next() * 4)
+	events.sort_custom(func(a, b): return a[0] < b[0])
+	for u in comp:
+		avail["p_" + u] = int(avail.get("p_" + u, 0)) + 1
 
 # ------------------------------------------------------------------ outils
 static func fdist(x: float, y: float, b: BB) -> float:
@@ -272,11 +476,12 @@ func u_pos(u: BU) -> Vector2:
 	return D.iso(u.x, u.y) - Vector2(0, h)
 
 const HT := {"core": 150, "mine": 90, "reactor": 84, "silo": 84, "tank": 84, "hub": 52, "yard": 74, "camp": 40, "lab": 84,
-	"laser": 56, "cannon": 60, "missile": 60, "arc": 92, "wall": 34, "rock": 36}
+	"laser": 56, "cannon": 60, "missile": 60, "arc": 92, "wall": 34, "rock": 36, "forge": 80, "boss": 190,
+	"trap_pmine": 10, "trap_stasis": 10, "trap_amine": 30}
 
 func b_pos(b: BB, h := -1.0) -> Vector2:
 	var c := b.center()
-	return D.iso(c.x, c.y) - Vector2(0, HT[b.t] * 0.9 if h < 0 else h)
+	return D.iso(c.x, c.y) - Vector2(0, HT.get(b.t, 60) * 0.9 if h < 0 else h)
 
 func pick_target(u: BU) -> BB:
 	var pref: String = D.U[u.u].pref
@@ -286,7 +491,7 @@ func pick_target(u: BU) -> BB:
 		if best:
 			break
 		for b in bs:
-			if b.dead:
+			if b.dead or b.trap:
 				continue
 			var cat: String = D.B[b.t].cat
 			if ps == 1:
@@ -355,7 +560,7 @@ func _blocked(k: int) -> bool:
 	return o >= 0 and not bs[o].dead
 
 func find_path(u: BU, tg: BB) -> bool:
-	var rng: float = D.U[u.u].rng
+	var rng_u: float = D.U[u.u].rng
 	var NN := N * N
 	var sx := clampi(int(floor(u.x)), 0, N - 1)
 	var sy := clampi(int(floor(u.y)), 0, N - 1)
@@ -366,8 +571,8 @@ func find_path(u: BU, tg: BB) -> bool:
 	var from := PackedInt32Array()
 	from.resize(NN)
 	from.fill(-1)
-	var cl := PackedByteArray()
-	cl.resize(NN)
+	var closed := PackedByteArray()
+	closed.resize(NN)
 	var tc := tg.center()
 	_hk.clear()
 	_hv.clear()
@@ -378,12 +583,12 @@ func find_path(u: BU, tg: BB) -> bool:
 	while _hk.size() > 0 and it < 4000:
 		it += 1
 		var k := _pop()
-		if cl[k]:
+		if closed[k]:
 			continue
-		cl[k] = 1
+		closed[k] = 1
 		var x := k % N
 		var y := k / N
-		if fdist(x + .5, y + .5, tg) <= rng + .25:
+		if fdist(x + .5, y + .5, tg) <= rng_u + .25:
 			found = k
 			break
 		for dx in [-1, 0, 1]:
@@ -395,7 +600,7 @@ func find_path(u: BU, tg: BB) -> bool:
 				if nx < 0 or ny < 0 or nx >= N or ny >= N:
 					continue
 				var nk := ny * N + nx
-				if cl[nk]:
+				if closed[nk]:
 					continue
 				var c := 1.414 if dx != 0 and dy != 0 else 1.0
 				if dx != 0 and dy != 0 and (_blocked(y * N + nx) or _blocked(ny * N + x)):
@@ -429,7 +634,7 @@ func move_to(u: BU, tx: float, ty: float, dt: float) -> bool:
 	var dx := tx - u.x
 	var dy := ty - u.y
 	var dd := sqrt(dx * dx + dy * dy)
-	var st: float = D.U[u.u].spd * dt
+	var st: float = D.U[u.u].spd * u.spd * (1.8 if u.haste > 0 else 1.0) * dt
 	u.mv = true
 	if dd > 0.001:
 		u.dir = Art.dir8(dx, dy)
@@ -443,8 +648,14 @@ func move_to(u: BU, tx: float, ty: float, dt: float) -> bool:
 
 # ------------------------------------------------------------------ dégâts
 func hit_b(b: BB, dmg: float) -> void:
-	if b.dead:
+	if b.dead or b.trap:
 		return
+	if shield > 0:
+		var a := minf(shield, dmg * .6)
+		shield -= a
+		dmg -= a
+		if rng.next() < .2:
+			fx.ring(b_pos(b), 20, 60 + b.s * 20, Color("#7fe9ff"), .3)
 	var prev := b.hp
 	b.hp -= dmg
 	b.hit = .12
@@ -461,13 +672,17 @@ func hit_b(b: BB, dmg: float) -> void:
 		if b.t != "wall":
 			des += 1
 			fx.boom(p, b.s / 2.2)
-			Sfx.play("boom")
+			fx.light(p, 160 + b.s * 60, Color("#ffb04a"), .6)
+			_sfx("boom")
 		else:
 			fx.burst(p, Color("#7fe9ff"), 10)
-			Sfx.play("die")
+			_sfx("die")
 		if b.t == "core":
 			core_dead = true
 			fx.boom(p - Vector2(0, 80), 2.0)
+		if b.t == "boss":
+			fx.boom(p - Vector2(0, 120), 2.6)
+			fx.shake(22)
 		for u in units:
 			if u.air:
 				continue
@@ -481,10 +696,10 @@ func hit_u(u: BU, dmg: float) -> void:
 	if u.hp <= 0:
 		u.hp = 0
 		var p := u_pos(u)
-		fx.burst(p, Color("#ffb04a") if u.air else Color("#46eaff"), 20 if u.air else 8)
+		fx.burst(p, Color("#ffb04a") if u.air else (Color("#ff7a2a") if u.pirate else Color("#46eaff")), 20 if u.air else 8)
 		if u.air:
 			fx.boom(p, 1.2 if u.u == "cruiser" else .6)
-		Sfx.play("die")
+		_sfx("die")
 
 func u_attack(u: BU, tg: BB, dt: float) -> void:
 	var d: Dictionary = D.U[u.u]
@@ -495,33 +710,44 @@ func u_attack(u: BU, tg: BB, dt: float) -> void:
 	u.cd -= dt
 	if u.cd > 0:
 		return
+	var hm := 1.4 if u.haste > 0 else 1.0
 	if u.u == "sapper":
 		for b in bs:
-			if not b.dead and fdist(u.x, u.y, b) <= 1.3:
-				hit_b(b, D.u_dmg("sapper", u.lv) * (d.wallMul if b.t == "wall" else 1.0))
+			if not b.dead and not b.trap and fdist(u.x, u.y, b) <= 1.3:
+				hit_b(b, u.dmg * hm * (d.wallMul if b.t == "wall" else 1.0))
 		u.hp = 0
 		fx.boom(u_pos(u), .7)
-		Sfx.play("boom")
+		_sfx("boom")
 		return
 	u.cd = .9
-	var dmg := D.u_dmg(u.u, u.lv) * .9
+	var dmg := u.dmg * .9 * hm
 	if d.has("resMul") and (D.B[tg.t].cat == "res" or tg.t == "core"):
 		dmg *= d.resMul
 	var p1 := u_pos(u)
 	var p2 := b_pos(tg)
+	var col := Color("#ff7a2a") if u.pirate else Color("#46eaff")
 	if d.has("splash"):
-		fx.orb(p1, p2, 40, Color("#46eaff"), .3)
+		fx.orb(p1, p2, 40, col, .3)
 		proj.append({"k": "p", "tx": c.x, "ty": c.y, "t": 0.0, "life": .3, "dmg": dmg, "splash": d.splash, "team": 0})
-		Sfx.play("cannon", -6)
+		_sfx("cannon", -6)
 	else:
-		var col := Color("#7fffd4") if u.u == "titan" else Color("#46eaff")
-		var w := 7.0 if u.u == "titan" else (5.0 if u.u == "fighter" else 3.5)
+		if u.u == "titan":
+			col = Color("#ffb07a") if u.pirate else Color("#7fffd4")
+		elif u.u == "hero":
+			col = Color("#ffd25a")
+		var w := 7.0 if u.u == "titan" or u.u == "hero" else (5.0 if u.u == "fighter" else 3.5)
 		fx.beam(p1, p2 + Vector2(randf_range(-20, 20), randf_range(-14, 14)), col, w, .09)
 		hit_b(tg, dmg)
-		Sfx.play("shot", -6)
+		_sfx("shot", -6)
 
 func u_step(u: BU, dt: float) -> void:
 	if u.hp <= 0:
+		return
+	if u.haste > 0:
+		u.haste -= dt
+	if u.stun > 0:
+		u.stun -= dt
+		u.mv = false
 		return
 	var d: Dictionary = D.U[u.u]
 	u.mv = false
@@ -585,6 +811,9 @@ func muzzle(b: BB) -> Vector2:
 
 func d_step(b: BB, dt: float) -> void:
 	var d: Dictionary = D.B[b.t]
+	if b.frz > 0:
+		b.frz -= dt
+		return
 	b.cd -= dt
 	if b.rl > 0:
 		b.rl -= dt / d.rate
@@ -610,23 +839,23 @@ func d_step(b: BB, dt: float) -> void:
 	if b.cd > 0:
 		return
 	b.cd = d.rate
-	var dmg := D.dmg_of(b.t, b.l)
+	var dmg := D.dmg_of(b.t, b.l) * b.dmul
 	var p0 := muzzle(b)
 	var p1 := u_pos(u)
 	match b.t:
 		"laser":
-			fx.beam(p0, p1, Color("#ff4a3a"), 6, .1)
+			fx.beam(p0, p1, Color("#ff4a3a") if not defense else Color("#46eaff"), 6, .1)
 			hit_u(u, dmg)
-			Sfx.play("laser", -4)
+			_sfx("laser", -4)
 		"cannon":
 			fx.orb(p0, p1 + Vector2(0, 0 if u.air else 12), 60, Color("#7aa8ff"), .45)
 			proj.append({"k": "c", "tx": u.x, "ty": u.y, "t": 0.0, "life": .45, "dmg": dmg, "splash": d.splash, "team": 1, "gnd": true})
-			Sfx.play("cannon")
+			_sfx("cannon")
 		"missile":
 			b.rl = 1
 			proj.append({"k": "m", "p": p0 - Vector2(0, 20), "u": u, "last": p1, "t": 0.0, "spd": 840.0,
 				"dmg": dmg * (d.airMul if u.air else 1.0), "splash": d.splash})
-			Sfx.play("missile")
+			_sfx("missile")
 		"arc":
 			var pts := PackedVector2Array([p0])
 			var hit := {}
@@ -650,7 +879,66 @@ func d_step(b: BB, dt: float) -> void:
 						nb = o
 				cur = nb
 			fx.bolt(pts, Color("#ffb04a"), .18)
-			Sfx.play("zap")
+			fx.light(p0, 140, Color("#ffb04a"), .2)
+			_sfx("zap")
+		"boss":
+			# salve : jusqu'à `volley` cibles différentes
+			var tgs: Array[BU] = [u]
+			for o in units:
+				if tgs.size() >= d.volley:
+					break
+				if o != u and in_range(b, o):
+					tgs.append(o)
+			for k in tgs.size():
+				var o: BU = tgs[k]
+				var a := p0 + Vector2((k - 1) * 46, 10)
+				fx.orb(a, u_pos(o), 90, Color("#ff5a7a"), .5)
+				proj.append({"k": "c", "tx": o.x, "ty": o.y, "t": 0.0, "life": .5, "dmg": dmg, "splash": d.splash, "team": 1, "gnd": false})
+			fx.light(p0, 220, Color("#ff5a7a"), .3)
+			_sfx("cannon")
+
+func trap_step(b: BB) -> void:
+	var d: Dictionary = D.B[b.t]
+	if b.frz > 0:
+		b.frz -= DT
+		return
+	var c := b.center()
+	var hit: BU = null
+	for u in units:
+		if u.hp <= 0:
+			continue
+		if u.air != d.get("air", false):
+			continue
+		if Vector2(u.x - c.x, u.y - c.y).length() <= d.trig:
+			hit = u
+			break
+	if hit == null:
+		return
+	b.dead = true
+	b.hidden = false
+	var p := D.iso(c.x, c.y)
+	var lvm := pow(1.3, b.l - 1)
+	match b.t:
+		"trap_pmine":
+			for u in units:
+				if not u.air and Vector2(u.x - c.x, u.y - c.y).length() <= d.splash:
+					hit_u(u, d.dmg * lvm)
+			fx.boom(p - Vector2(0, 20), 1.0)
+			fx.light(p, 260, Color("#ff7a3a"), .5)
+			_sfx("boom")
+		"trap_stasis":
+			for u in units:
+				if not u.air and Vector2(u.x - c.x, u.y - c.y).length() <= d.splash:
+					u.stun = d.stun + 0.5 * (b.l - 1)
+			fx.ring(p, 10, d.splash * D.HW * 1.4, Color("#8fd8ff"), .6)
+			fx.zone(p, d.splash, Color("#8fd8ff"), d.stun)
+			fx.light(p, 220, Color("#8fd8ff"), 1.0)
+			_sfx("zap")
+		"trap_amine":
+			hit_u(hit, d.dmg * lvm)
+			fx.boom(u_pos(hit), .8)
+			fx.light(u_pos(hit), 200, Color("#ffb04a"), .4)
+			_sfx("missile")
 
 func proj_step(p: Dictionary, dt: float) -> void:
 	p.t += dt
@@ -685,60 +973,154 @@ func proj_step(p: Dictionary, dt: float) -> void:
 		fx.burst(gp, Color("#9ac0ff"), 8)
 	else:
 		for b in bs:
-			if not b.dead and fdist(p.tx, p.ty, b) <= p.splash:
+			if not b.dead and not b.trap and fdist(p.tx, p.ty, b) <= p.splash:
 				hit_b(b, p.dmg)
 		fx.ring(gp - Vector2(0, 40), 8, 100, Color("#46eaff"), .3)
 
-# ------------------------------------------------------------------ déploiement
+# ------------------------------------------------------------------ actions
 func can_deploy_at(gx: float, gy: float) -> bool:
 	var ix := int(floor(gx))
 	var iy := int(floor(gy))
 	return ix >= 0 and iy >= 0 and ix < N and iy < N and dep[iy * N + ix] == 1
 
-func deploy(gx: float, gy: float) -> BU:
-	if over:
-		return null
+## Action du joueur (enregistrée pour la rediffusion). Renvoie true si elle a eu lieu.
+func act(gx: float, gy: float) -> bool:
+	if over or watch:
+		return false
+	var x := snappedf(gx, 1.0 / 64)
+	var y := snappedf(gy, 1.0 / 64)
+	var ev := []
 	if sel == "strike":
 		if not strike:
-			return null
-		strike = 0
-		fx.strike_mark(D.iso(gx, gy), 2.4 * D.HW * 1.4, 1.1)
-		pending = {"x": gx, "y": gy, "t": 1.1}
+			return false
+		ev = [tick, "k", "", x, y]
+	elif sel.begins_with("s_"):
+		var k := sel.substr(2)
+		if spells.get(k, 0) <= 0:
+			return false
+		ev = [tick, "s", k, x, y]
+	else:
+		if sel == "" or avail.get(sel, 0) <= 0:
+			return false
+		if not can_deploy_at(x, y):
+			zone = 1.5
+			return false
+		ev = [tick, "u", sel, x, y]
+	events.append(ev)
+	_apply(ev)
+	if sel != "" and sel != "strike" and not sel.begins_with("s_") and avail.get(sel, 0) <= 0:
 		sel = first_avail()
-		Sfx.play("alarm")
-		deployed_any = true
-		return null
-	var u := sel
-	if u == "" or avail.get(u, 0) <= 0:
-		return null
-	if not can_deploy_at(gx, gy):
-		zone = 1.5
-		return null
-	avail[u] -= 1
-	used[u] = used.get(u, 0) + 1
-	var lvl := G.ulv(u)
+	elif sel.begins_with("s_") and spells.get(sel.substr(2), 0) <= 0:
+		sel = first_avail()
+	elif sel == "strike" and not strike:
+		sel = first_avail()
+	return true
+
+func use_power() -> bool:
+	if over or watch or power != 1 or hero == null or hero.hp <= 0:
+		return false
+	var ev := [tick, "p", "", 0.0, 0.0]
+	events.append(ev)
+	_apply(ev)
+	return true
+
+func _apply(ev: Array) -> void:
+	var k: String = ev[1]
+	var a: String = ev[2]
+	var x: float = ev[3]
+	var y: float = ev[4]
+	deployed_any = true
+	match k:
+		"k":
+			strike = 0
+			fx.strike_mark(D.iso(x, y), 2.4 * D.HW * 1.4, 1.1)
+			pending = {"x": x, "y": y, "t": 1.1}
+			_sfx("alarm")
+		"s":
+			spells[a] = int(spells.get(a, 0)) - 1
+			sp_used[a] = int(sp_used.get(a, 0)) + 1
+			var sd: Dictionary = D.SPELLS[a]
+			zones.append({"k": a, "x": x, "y": y, "r": sd.r, "t": sd.dur})
+			fx.zone(D.iso(x, y), sd.r, sd.col, sd.dur)
+			fx.light(D.iso(x, y), sd.r * D.HW * 1.6, sd.col, sd.dur)
+			fx.ring(D.iso(x, y), 10, sd.r * D.HW * 1.4, sd.col, .5)
+			_sfx("strike", -8)
+			if a == "freeze":
+				for b in bs:
+					if not b.dead and fdist(x, y, b) <= sd.r and (D.B[b.t].cat == "def" or b.trap):
+						b.frz = sd.dur
+		"p":
+			power = 2
+			var l := hero_lv
+			var dmg := 350.0 * pow(1.15, l - 1)
+			for b in bs:
+				if not b.dead and not b.trap and fdist(hero.x, hero.y, b) <= 3.2:
+					hit_b(b, dmg)
+			for u in units:
+				if u.hp > 0 and not u.pirate and Vector2(u.x - hero.x, u.y - hero.y).length() <= 4.5:
+					u.hp = minf(u.mhp, u.hp + u.mhp * .4)
+			var hp := D.iso(hero.x, hero.y)
+			fx.ring(hp, 20, 3.2 * D.HW * 1.4, Color("#ffd25a"), .7)
+			fx.ring(hp, 10, 4.5 * D.HW * 1.4, Color("#3fe89a"), .9)
+			fx.light(hp, 420, Color("#ffd25a"), .8)
+			fx.shake(10)
+			_sfx("strike")
+			_voice("v_hero_power")
+		"u":
+			avail[a] = int(avail.get(a, 0)) - 1
+			used[a] = int(used.get(a, 0)) + 1
+			_spawn(a, x, y)
+
+func _spawn(key: String, gx: float, gy: float) -> BU:
+	var u := key
+	var pir := false
+	var lvl := 1
+	if key.begins_with("r_"):
+		u = key.substr(2)
+		lvl = int(cfg.get("ulv", {}).get(u, 1))
+	elif key.begins_with("p_"):
+		u = key.substr(2)
+		pir = true
+		lvl = clampi(cl / 2, 1, 6)
+	elif key != "hero":
+		lvl = int(cfg.get("ulv", {}).get(u, 1))
 	var o := BU.new()
 	o.u = u
 	o.x = gx
 	o.y = gy
-	o.hp = D.u_hp(u, lvl)
+	o.pirate = pir
+	if u == "hero":
+		o.lv = hero_lv
+		o.hp = D.HERO.hp * pow(1.12, hero_lv - 1)
+		o.dmg = D.HERO.dps * pow(1.12, hero_lv - 1)
+		hero = o
+		power = 1
+	else:
+		o.lv = lvl
+		o.hp = D.u_hp(u, lvl)
+		o.dmg = D.u_dmg(u, lvl)
+	if not pir:
+		o.spd = 1.0 + 0.08 * int(cfg.get("thrust", 0))
 	o.mhp = o.hp
-	o.lv = lvl
-	o.cd = randf() * .4
-	o.ox = randf_range(-.25, .25)
-	o.oy = randf_range(-.25, .25)
-	o.ph = randf() * 10
+	o.cd = rng.next() * .4
+	o.ox = (rng.next() - .5) * .5
+	o.oy = (rng.next() - .5) * .5
+	o.ph = rng.next() * 10
 	o.air = D.U[u].get("air", false)
 	units.append(o)
-	deployed_any = true
-	fx.ring(D.iso(gx, gy), 4, 52, Color("#46eaff"), .35)
-	Sfx.play("deploy")
-	if avail[u] <= 0:
-		sel = first_avail()
+	fx.ring(D.iso(gx, gy), 4, 52, Color("#ff7a2a") if pir else Color("#46eaff"), .35)
+	_sfx("deploy")
+	_voice("v_" + u)
+	spawned.emit(o)
 	return o
 
 # ------------------------------------------------------------------ boucle
-func step(dt: float) -> void:
+func step(dt := DT) -> void:
+	while ev_i < events.size() and int(events[ev_i][0]) <= tick:
+		if watch:
+			_apply(events[ev_i])
+		ev_i += 1
+	tick += 1
 	path_budget = 2
 	if over:
 		end_t -= dt
@@ -748,10 +1130,26 @@ func step(dt: float) -> void:
 	else:
 		t_left -= dt
 	zone = maxf(0, zone - dt)
+	for z in zones:
+		z.t -= dt
+		if z.k == "heal" or z.k == "haste":
+			for u in units:
+				if u.hp <= 0 or u.pirate:
+					continue
+				if Vector2(u.x - z.x, u.y - z.y).length() <= z.r:
+					if z.k == "heal":
+						u.hp = minf(u.mhp, u.hp + maxf(40.0, u.mhp * .12) * dt)
+					else:
+						u.haste = .3
+	zones = zones.filter(func(z): return z.t > 0)
 	for b in bs:
 		if b.hit > 0:
 			b.hit -= dt
-		if not b.dead and D.B[b.t].cat == "def" and not over:
+		if b.dead or over:
+			continue
+		if b.trap:
+			trap_step(b)
+		elif D.B[b.t].has("rate"):
 			d_step(b, dt)
 	for u in units:
 		u_step(u, dt)
@@ -764,58 +1162,62 @@ func step(dt: float) -> void:
 			var x: float = pending.x
 			var y: float = pending.y
 			pending = null
-			var dmg := 500.0 + 400.0 * G.core_lvl()
+			var dmg := 500.0 + 400.0 * int(cfg.get("strike_cl", cl))
 			for b in bs:
-				if not b.dead and fdist(x, y, b) <= 2.4:
+				if not b.dead and not b.trap and fdist(x, y, b) <= 2.4:
 					hit_b(b, dmg)
 			fx.boom(D.iso(x, y), 2.2)
+			fx.light(D.iso(x, y), 420, Color("#ffd28a"), .8)
 			fx.shake(18)
-			Sfx.play("strike")
+			_sfx("strike")
 	for u in units:
 		if u.hp <= 0 and u.view:
 			u.view.queue_free()
 			u.view = null
 	units = units.filter(func(u): return u.hp > 0)
 	if not over:
-		var pct := float(des) / total
+		var pct := float(des) / maxi(1, total)
 		var alive := units.size() > 0
 		var left := false
 		for u in avail:
 			if avail[u] > 0:
 				left = true
+		if watch and ev_i < events.size():
+			left = true
 		if t_left <= 0 or pct >= 1 or (not alive and not left and not strike and pending == null and deployed_any):
 			over = true
 			end_t = 2.0 if pct >= 1 else 1.2
 
 func stars() -> int:
-	var p := float(des) / total
+	var p := float(des) / maxi(1, total)
 	return (1 if p >= .5 else 0) + (1 if core_dead else 0) + (1 if p >= 1 else 0)
+
+func pct() -> int:
+	return int(floor(float(des) / maxi(1, total) * 100))
+
+## Résout la bataille d'un coup (sans affichage) : utilisé pour les défenses hors écran.
+func resolve() -> void:
+	quiet = true
+	var guard := 0
+	while not shown and guard < 20000:
+		step(DT)
+		guard += 1
 
 ## Applique le résultat à la partie et renvoie le résumé pour l'écran de fin.
 func finish() -> Dictionary:
 	var st := stars()
-	var pct := int(floor(float(des) / total * 100))
-	for u in used:
-		G.S.army[u] = maxi(0, int(G.S.army.get(u, 0)) - used[u])
-	var gcr := G.add_res("cr", floor(got.cr))
-	var gpl := G.add_res("pl", floor(got.pl))
-	var et := 0
-	var tro := 0
-	if mode == "sector":
-		var prev := G.sec_stars(lv)
-		if st > prev:
-			et = (st - prev) * (3 + int(ceil(lv / 2.0)))
-			G.S.sec[str(lv)] = st
-	else:
-		tro = st * 7 + 3 if st > 0 else -6
-		G.S.tro = maxi(0, G.S.tro + tro)
-	G.S.res.et += et
-	G.S.st.des = int(G.S.st.get("des", 0)) + des
-	var xp := 4 + st * 3 + (lv if mode == "sector" else cl * 3) / 3
-	G.add_xp(xp)
-	Sfx.play("win" if st > 0 else "lose")
-	G.save_game()
-	var n_used := 0
-	for u in used:
-		n_used += used[u]
-	return {"stars": st, "pct": pct, "cr": gcr, "pl": gpl, "et": et, "tro": tro, "xp": xp, "used": n_used, "name": name}
+	var pc := pct()
+	var res := {"stars": st, "pct": pc, "cr": 0, "pl": 0, "et": 0, "tro": 0, "xp": 0, "used": 0, "name": name,
+		"mode": mode, "replay": replay}
+	if replay:
+		return res
+	if defense:
+		return G.apply_defense(self)
+	return G.apply_attack(self)
+
+## Configuration + actions, pour rejouer ce combat.
+func log_entry() -> Dictionary:
+	var c := cfg.duplicate(true)
+	c.erase("replay")
+	c.events = events.duplicate(true)
+	return c

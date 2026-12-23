@@ -20,9 +20,10 @@ func now() -> float:
 
 # ------------------------------------------------------------------ partie
 func new_game() -> void:
-	S = {"v": 2, "res": {"cr": 1200.0, "pl": 1200.0, "et": 300.0}, "xp": 0, "lvl": 1, "tro": 0, "b": [], "nid": 1,
+	S = {"v": 3, "res": {"cr": 1200.0, "pl": 1200.0, "et": 300.0}, "xp": 0, "lvl": 1, "tro": 0, "b": [], "nid": 1,
 		"army": {"marine": 20}, "q": [], "qs": now(), "lab": {}, "rs": null, "sec": {}, "mc": [], "st": {},
 		"snd": true, "mus": true, "inf": true, "last": now()}
+	_extra_defaults(S)
 	_add("core", 12, 12)
 	_add("hub", 8, 13)
 	_add("hub", 18, 13)
@@ -67,24 +68,46 @@ func load_game() -> bool:
 	_migrate()
 	return true
 
+## Champs ajoutés par la version 3 (héros, sorts, avant-poste, ligues, défenses, alliance…).
+func _extra_defaults(d: Dictionary) -> void:
+	var t := now()
+	var ex := {"name": "Commandant", "pid": _rand_id(10), "hero": {"l": 1, "end": 0.0}, "sp": {}, "spq": [], "sps": t,
+		"tech": {}, "at": "home", "alt": [], "out": false, "season": {"start": t, "best": 0, "n": 1},
+		"daily": {}, "weekly": {}, "login": {"d": -1, "streak": 0}, "logs": [], "raid_t": t + 1800.0, "newlog": 0,
+		"tut": 0, "voice": true, "orient": "auto", "reinf": {}, "ally": {}, "seen": {}, "redeemed": [], "lastgift": 0.0}
+	for k in ex:
+		if not d.has(k):
+			d[k] = ex[k]
+
+func _rand_id(n: int) -> String:
+	var abc := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	var out := ""
+	for i in n:
+		out += abc[randi() % abc.length()]
+	return out
+
 func _migrate() -> void:
 	var defaults := {"res": {"cr": 0.0, "pl": 0.0, "et": 0.0}, "xp": 0, "lvl": 1, "tro": 0, "b": [], "nid": 1, "army": {},
 		"q": [], "qs": now(), "lab": {}, "rs": null, "sec": {}, "mc": [], "st": {}, "snd": true, "mus": true, "inf": true, "last": now()}
 	for k in defaults:
 		if not S.has(k):
 			S[k] = defaults[k]
-	var keep := []
-	for b in S.b:
-		if not D.B.has(b.t):
-			continue
-		for k in ["id", "x", "y", "l"]:
-			b[k] = int(b[k])
-		if b.get("store") == null:
-			b.store = 0.0
-		if b.get("busy") != null:
-			b.busy.to = int(b.busy.to)
-		keep.append(b)
-	S.b = keep
+	if int(S.get("v", 2)) < 3:
+		S.tut = -1
+		S.v = 3
+	_extra_defaults(S)
+	S.b = _clean_list(S.b)
+	S.alt = _clean_list(S.alt)
+	S.hero.l = int(S.hero.l)
+	S.tro = int(S.tro)
+	for k in S.sp:
+		S.sp[k] = int(S.sp[k])
+	for k in S.tech:
+		S.tech[k] = int(S.tech[k])
+	for k in S.reinf:
+		S.reinf[k] = int(S.reinf[k])
+	S.spq = S.spq.filter(func(k): return D.SPELLS.has(k))
+	S.tut = int(S.tut)
 	S.nid = int(S.nid)
 	S.lvl = int(S.lvl)
 	S.xp = int(S.xp)
@@ -101,16 +124,50 @@ func _migrate() -> void:
 	if S.rs != null:
 		S.rs.l = int(S.rs.l)
 
+func _clean_list(lst: Array) -> Array:
+	var keep := []
+	for b in lst:
+		if typeof(b) != TYPE_DICTIONARY or not D.B.has(b.get("t", "")):
+			continue
+		for k in ["id", "x", "y", "l"]:
+			b[k] = int(b[k])
+		if b.get("store") == null:
+			b.store = 0.0
+		if b.get("busy") != null:
+			b.busy.to = int(b.busy.to)
+		keep.append(b)
+	return keep
+
 func reset_game() -> void:
 	var inf: bool = S.get("inf", true)
+	var nm: String = S.get("name", "Commandant")
 	new_game()
 	S.inf = inf
+	S.name = nm
 	save_game()
 	changed.emit()
 
 # ------------------------------------------------------------------ requêtes
+func home_b() -> Array:
+	return S.b if S.at == "home" else S.alt
+
+func out_b() -> Array:
+	return S.alt if S.at == "home" else S.b
+
+func all_b() -> Array:
+	return S.b + S.alt
+
+func at_outpost() -> bool:
+	return S.at == "out"
+
+## Types de bâtiments constructibles sur la colonie affichée.
+func allowed(t: String) -> bool:
+	if at_outpost():
+		return t in D.OUTPOST_TYPES
+	return not D.B[t].get("outpost", false) and t != "boss"
+
 func core_b() -> Dictionary:
-	for b in S.b:
+	for b in home_b():
 		if b.t == "core":
 			return b
 	return {}
@@ -145,16 +202,18 @@ func cap_of(r: String) -> int:
 	if r == "et":
 		return 1000000000
 	var c := D.core_cap(core_lvl())
-	for b in S.b:
+	for b in all_b():
 		if b.l > 0 and D.B[b.t].get("store") == r:
 			c += D.store_cap(b.l)
 	return int(floor(c))
 
 func army_cap() -> int:
 	var c := 0
-	for b in S.b:
+	for b in all_b():
 		if b.t == "camp" and b.l > 0:
 			c += D.camp_cap(b.l)
+		elif b.t == "naval" and b.l > 0:
+			c += 5 * b.l
 	return c
 
 func army_used() -> int:
@@ -171,13 +230,13 @@ func queued() -> int:
 	return n
 
 func yard_lvl() -> int:
-	for b in S.b:
+	for b in home_b():
 		if b.t == "yard":
 			return b.l
 	return 0
 
 func lab_b() -> Dictionary:
-	for b in S.b:
+	for b in home_b():
 		if b.t == "lab" and b.l > 0:
 			return b
 	return {}
@@ -190,11 +249,15 @@ func ulv(u: String) -> int:
 	return int(S.lab.get(u, 1))
 
 func hubs() -> int:
-	return count("hub")
+	var n := 0
+	for b in home_b():
+		if b.t == "hub":
+			n += 1
+	return n
 
 func busy_n() -> int:
 	var n := 0
-	for b in S.b:
+	for b in all_b():
 		if b.busy != null:
 			n += 1
 	return n
@@ -288,7 +351,8 @@ func econ() -> void:
 	if not (dt > 0):
 		dt = 0
 	S.last = t
-	for b in S.b:
+	var ext := 1.0 + 0.12 * tech("extract")
+	for b in all_b():
 		if b.busy != null and t >= float(b.busy.end):
 			var to := int(b.busy.to)
 			b.l = to
@@ -297,14 +361,16 @@ func econ() -> void:
 			if scene == "home":
 				toast.emit("%s — niveau %d terminé" % [D.B[b.t].n, to], "good")
 				Sfx.play("done")
+				if b.t == "core" and to >= D.OUTPOST_CORE and not S.out:
+					unlock_outpost()
 			building_done.emit(b)
 			changed.emit()
 		var d: Dictionary = D.B[b.t]
 		if d.has("prod") and b.l > 0 and b.busy == null:
-			b.store = minf(D.prod_cap(b.l), float(b.store) + D.prod_rate(b.l) / 3600.0 * dt)
+			b.store = minf(D.prod_cap(b.l) * ext, float(b.store) + D.prod_rate(b.l) * ext / 3600.0 * dt)
 	while S.q.size() > 0:
 		var u: String = S.q[0]
-		var tt: float = D.U[u].t
+		var tt: float = utime(u)
 		if float(S.qs) + tt > t:
 			break
 		if army_used() + D.U[u].sp > army_cap():
@@ -318,12 +384,42 @@ func econ() -> void:
 	if S.q.is_empty():
 		S.qs = t
 	if S.rs != null and t >= float(S.rs.end):
-		S.lab[S.rs.u] = int(S.rs.l)
+		var nm := ""
+		if S.rs.has("tk"):
+			S.tech[S.rs.tk] = int(S.rs.l)
+			nm = D.TECH[S.rs.tk].n
+		else:
+			S.lab[S.rs.u] = int(S.rs.l)
+			nm = D.U[S.rs.u].n
 		if scene == "home":
-			toast.emit("Recherche terminée : %s niveau %d" % [D.U[S.rs.u].n, S.rs.l], "good")
+			toast.emit("Recherche terminée : %s niveau %d" % [nm, S.rs.l], "good")
 			Sfx.play("done")
 		S.rs = null
 		changed.emit()
+	# sorts
+	while S.spq.size() > 0:
+		var k: String = S.spq[0]
+		if float(S.sps) + D.SPELLS[k].t > t:
+			break
+		if spells_n() >= spell_cap():
+			S.sps = t
+			break
+		S.sp[k] = int(S.sp.get(k, 0)) + 1
+		S.spq.remove_at(0)
+		S.sps = float(S.sps) + D.SPELLS[k].t
+		changed.emit()
+	if S.spq.is_empty():
+		S.sps = t
+	# héros
+	if float(S.hero.end) > 0 and t >= float(S.hero.end):
+		S.hero.l = int(S.hero.l) + 1
+		S.hero.end = 0.0
+		if scene == "home":
+			toast.emit("%s passe au niveau %d !" % [D.HERO.n, S.hero.l], "good")
+			Sfx.play("done")
+		changed.emit()
+	_season_check()
+	_periodic_check()
 
 func can_afford(r: String, n: float) -> bool:
 	if r == "et" and infinite():
@@ -448,6 +544,9 @@ func fill(r: String) -> void:
 
 func place_new(t: String, x: int, y: int) -> Dictionary:
 	var d: Dictionary = D.B[t]
+	if not allowed(t):
+		toast.emit("Construction impossible ici", "bad")
+		return {}
 	if count(t) >= lim(t):
 		toast.emit("Limite atteinte pour ce niveau de Noyau", "bad")
 		Sfx.play("no")
@@ -504,6 +603,7 @@ func train(u: String) -> void:
 		Sfx.play("no")
 		return
 	S.res.pl -= d.cost
+	S.st.trained_q = int(S.st.get("trained_q", 0)) + 1
 	if S.q.is_empty():
 		S.qs = now()
 	S.q.append(u)
@@ -525,11 +625,11 @@ func train_remaining() -> float:
 	if S.q.is_empty():
 		return 0
 	var cur: String = S.q[0]
-	var p := clampf((now() - float(S.qs)) / D.U[cur].t, 0, 1)
+	var p := clampf((now() - float(S.qs)) / utime(cur), 0, 1)
 	var tot := 0.0
 	for u in S.q:
-		tot += D.U[u].t
-	return tot - p * D.U[cur].t
+		tot += utime(u)
+	return tot - p * utime(cur)
 
 func speed_train() -> void:
 	if S.q.is_empty():
@@ -574,7 +674,7 @@ func research(u: String) -> void:
 		Sfx.play("no")
 		return
 	S.res.pl -= c
-	S.rs = {"u": u, "l": l + 1, "end": now() + D.res_time(l)}
+	S.rs = {"u": u, "l": l + 1, "end": now() + D.res_time(l), "dur": D.res_time(l)}
 	Sfx.play("build")
 	save_game()
 	changed.emit()
@@ -668,3 +768,714 @@ func home_wall_at(x: int, y: int) -> bool:
 		if b.t == "wall" and int(b.x) == x and int(b.y) == y:
 			return true
 	return false
+
+# ================================================================== version 3
+signal raid_alert
+signal season_end(reward: int, league: int)
+
+func tech(k: String) -> int:
+	return int(S.tech.get(k, 0))
+
+func naval_lvl() -> int:
+	for b in all_b():
+		if b.t == "naval":
+			return b.l
+	return 0
+
+func shield_lvl() -> int:
+	for b in all_b():
+		if b.t == "shield":
+			return b.l
+	return 0
+
+## Temps d'assemblage d'une unité (logistique, chantier naval).
+func utime(u: String) -> float:
+	return D.U[u].t * maxf(0.4, 1.0 - 0.1 * tech("logistics")) / (1.0 + 0.15 * naval_lvl())
+
+# ------------------------------------------------------------------ sorts
+func forge_lvl() -> int:
+	for b in home_b():
+		if b.t == "forge":
+			return b.l
+	return 0
+
+func spell_cap() -> int:
+	var l := forge_lvl()
+	return 0 if l <= 0 else l + 1
+
+func spells_n() -> int:
+	var n := 0
+	for k in S.sp:
+		n += int(S.sp[k])
+	return n
+
+func spell_unlocked(k: String) -> bool:
+	return forge_lvl() >= D.SORD.find(k) + 1
+
+func brew(k: String) -> void:
+	var d: Dictionary = D.SPELLS[k]
+	if not spell_unlocked(k):
+		toast.emit("Améliorez la forge de sorts", "bad")
+		Sfx.play("no")
+		return
+	if spells_n() + S.spq.size() >= spell_cap():
+		toast.emit("Plus d'emplacement de sort libre", "bad")
+		Sfx.play("no")
+		return
+	if S.res.pl < d.cost:
+		toast.emit("Pas assez de plasma", "bad")
+		Sfx.play("no")
+		return
+	S.res.pl -= d.cost
+	if S.spq.is_empty():
+		S.sps = now()
+	S.spq.append(k)
+	Sfx.play("tap")
+	changed.emit()
+
+func unbrew(i: int) -> void:
+	if i < 0 or i >= S.spq.size():
+		return
+	var k: String = S.spq[i]
+	S.spq.remove_at(i)
+	S.res.pl = minf(cap_of("pl"), S.res.pl + D.SPELLS[k].cost)
+	if i == 0:
+		S.sps = now()
+	changed.emit()
+
+func spell_remaining() -> float:
+	if S.spq.is_empty():
+		return 0
+	var tot := 0.0
+	for k in S.spq:
+		tot += D.SPELLS[k].t
+	return tot - clampf(now() - float(S.sps), 0, D.SPELLS[S.spq[0]].t)
+
+func speed_spells() -> void:
+	var c := D.speed_cost(spell_remaining())
+	if S.spq.is_empty() or not can_afford("et", c):
+		return
+	spend("et", c)
+	for k in S.spq:
+		S.sp[k] = int(S.sp.get(k, 0)) + 1
+	S.spq.clear()
+	S.sps = now()
+	Sfx.play("gem")
+	save_game()
+	changed.emit()
+
+# ------------------------------------------------------------------ héros
+func hero_l() -> int:
+	return int(S.hero.l)
+
+func hero_busy() -> bool:
+	return float(S.hero.end) > 0
+
+func hero_max() -> int:
+	return mini(D.HERO.max, core_lvl() * 2)
+
+func hero_why() -> String:
+	if hero_busy():
+		return "Entraînement en cours"
+	if hero_l() >= D.HERO.max:
+		return "Niveau maximum"
+	if hero_l() >= hero_max():
+		return "Améliorez le Noyau"
+	if S.res.pl < D.hero_cost(hero_l() + 1):
+		return "Pas assez de plasma"
+	return ""
+
+func hero_upgrade() -> void:
+	var w := hero_why()
+	if w != "":
+		toast.emit(w, "bad")
+		Sfx.play("no")
+		return
+	var l := hero_l() + 1
+	S.res.pl -= D.hero_cost(l)
+	S.hero.end = now() + D.hero_time(l)
+	S.hero.dur = D.hero_time(l)
+	Sfx.play("build")
+	save_game()
+	changed.emit()
+
+func hero_speed() -> void:
+	if not hero_busy():
+		return
+	var c := D.speed_cost(float(S.hero.end) - now())
+	if not can_afford("et", c):
+		toast.emit("Pas assez d'éther", "bad")
+		return
+	spend("et", c)
+	S.hero.end = now()
+	econ()
+	Sfx.play("gem")
+	save_game()
+
+# ------------------------------------------------------------------ technologies
+func tech_max() -> int:
+	var l := lab_b()
+	return l.l if l else 0
+
+func tech_research(k: String) -> void:
+	var l := tech(k)
+	var d: Dictionary = D.TECH[k]
+	var c := D.tech_cost(k, l + 1)
+	if S.rs != null:
+		toast.emit("Une recherche est déjà en cours", "bad")
+		Sfx.play("no")
+		return
+	if l >= tech_max():
+		toast.emit("Améliorez le laboratoire", "bad")
+		Sfx.play("no")
+		return
+	if not can_afford(d.res, c):
+		toast.emit("Pas assez de %s" % D.RES_NAME[d.res], "bad")
+		Sfx.play("no")
+		return
+	spend(d.res, c)
+	var tm := int(D.res_time(l + 1) * 1.5)
+	S.rs = {"tk": k, "l": l + 1, "end": now() + tm, "dur": tm}
+	Sfx.play("build")
+	save_game()
+	changed.emit()
+
+# ------------------------------------------------------------------ avant-poste
+func unlock_outpost() -> void:
+	S.out = true
+	var save_b: Array = S.b
+	var save_at: String = S.at
+	# génère la seconde colonie dans S.b le temps de la construction
+	S.b = []
+	S.at = "out"
+	_add("mine", 9, 9, 1, 200)
+	_add("reactor", 16, 9, 1, 200)
+	_add("silo", 12, 15)
+	var r := D.Rng.new(77)
+	var k := 0
+	var tries := 0
+	while k < 8 and tries < 400:
+		tries += 1
+		var x := 2 + int(r.next() * (D.N - 5))
+		var y := 2 + int(r.next() * (D.N - 5))
+		if can_place(x, y, 2, -1, 1):
+			_add("rock", x, y)
+			k += 1
+	S.alt = S.b
+	S.b = save_b
+	S.at = save_at
+	toast.emit("Nouvel astéroïde découvert : l'avant-poste Céruléen est disponible !", "good")
+	save_game()
+
+func switch_colony() -> void:
+	if not S.out:
+		return
+	var tmp: Array = S.b
+	S.b = S.alt
+	S.alt = tmp
+	S.at = "home" if S.at == "out" else "out"
+	save_game()
+
+# ------------------------------------------------------------------ murs en rangée
+## Murs alignés et contigus de même niveau (sur l'axe le plus long).
+func wall_row(b: Dictionary) -> Array:
+	var at := {}
+	for w in S.b:
+		if w.t == "wall":
+			at[Vector2i(w.x, w.y)] = w
+	var best := [b]
+	for ax in [Vector2i(1, 0), Vector2i(0, 1)]:
+		var row := [b]
+		for sgn in [-1, 1]:
+			var p: Vector2i = Vector2i(b.x, b.y) + ax * sgn
+			while at.has(p) and at[p].l == b.l and at[p].busy == null:
+				row.append(at[p])
+				p += ax * sgn
+		if row.size() > best.size():
+			best = row
+	return best
+
+func row_cost(row: Array) -> int:
+	var c := 0
+	for w in row:
+		c += D.up_cost("wall", w.l + 1)
+	return c
+
+func upgrade_row(row: Array) -> void:
+	if row.is_empty():
+		return
+	var b: Dictionary = row[0]
+	if b.l >= D.B.wall.max or b.l >= cap_lvl("wall"):
+		toast.emit("Améliorez d'abord le Noyau", "bad")
+		Sfx.play("no")
+		return
+	var c := row_cost(row)
+	if not can_afford("cr", c):
+		toast.emit("Pas assez de cristal (%s requis)" % D.fmt(c), "bad")
+		Sfx.play("no")
+		return
+	if c > cap_of("cr"):
+		toast.emit("Capacité de stockage insuffisante", "bad")
+		Sfx.play("no")
+		return
+	spend("cr", c)
+	for w in row:
+		w.l += 1
+	add_xp(row.size())
+	S.st.up = int(S.st.get("up", 0)) + 1
+	toast.emit("%d murs améliorés au niveau %d" % [row.size(), b.l], "good")
+	Sfx.play("build")
+	save_game()
+	changed.emit()
+
+# ------------------------------------------------------------------ ligues et saisons
+const SEASON_LEN := 7 * 86400.0
+
+func league() -> int:
+	return D.league_of(S.tro)
+
+func season_left() -> float:
+	return float(S.season.start) + SEASON_LEN - now()
+
+func _add_tro(n: int) -> void:
+	S.tro = maxi(0, S.tro + n)
+	S.season.best = maxi(int(S.season.best), S.tro)
+
+func _season_check() -> void:
+	if season_left() > 0:
+		return
+	var lg := D.league_of(int(S.season.best))
+	var reward: int = D.LEAGUES[lg][2]
+	S.res.et += reward
+	if S.tro > 400:
+		S.tro = 400 + (S.tro - 400) / 2
+	S.season = {"start": now(), "best": S.tro, "n": int(S.season.n) + 1}
+	season_end.emit(reward, lg)
+	toast.emit("Fin de saison — ligue %s : +%d éther" % [D.LEAGUES[lg][0], reward], "good")
+	save_game()
+
+# ------------------------------------------------------------------ quotidiennes, hebdomadaires, coffre
+const DAILY := [["Récoltez 5 fois vos extracteurs", "collect", 5, 5], ["Entraînez 15 unités", "trained", 15, 5],
+	["Remportez 2 combats", "wins", 2, 8], ["Lancez 2 améliorations", "up", 2, 5], ["Détruisez 25 bâtiments", "des", 25, 6],
+	["Lancez un sort en combat", "spells", 1, 5], ["Repoussez un raid pirate", "def_wins", 1, 8],
+	["Utilisez l'Onde nova de Vega", "power", 1, 5], ["Gagnez 6 étoiles", "stars", 6, 8]]
+const WEEKLY := [["Gagnez 30 étoiles", "stars", 30, 40], ["Remportez 12 combats", "wins", 12, 40],
+	["Entraînez 150 unités", "trained", 150, 30], ["Détruisez 300 bâtiments", "des", 300, 40],
+	["Lancez 10 sorts", "spells", 10, 30], ["Repoussez 3 raids pirates", "def_wins", 3, 35]]
+
+func today() -> int:
+	var bias: int = Time.get_time_zone_from_system().get("bias", 0)
+	return int(floor((now() + bias * 60) / 86400.0))
+
+func _pick(pool: Array, n: int, seed: int) -> Array:
+	var r := D.Rng.new(seed)
+	var idx := []
+	for i in pool.size():
+		idx.append(i)
+	for i in range(idx.size() - 1, 0, -1):
+		var j := int(r.next() * (i + 1))
+		var t = idx[i]
+		idx[i] = idx[j]
+		idx[j] = t
+	return idx.slice(0, n)
+
+func _stat(k: String) -> int:
+	return int(S.st.get(k, 0))
+
+func _tasks_roll() -> void:
+	var d := today()
+	if int(S.daily.get("d", -1)) != d:
+		var base := {}
+		for m in DAILY:
+			base[m[1]] = _stat(m[1])
+		S.daily = {"d": d, "ids": _pick(DAILY, 3, d * 31 + 7), "base": base, "done": []}
+	var w := (d + 3) / 7
+	if int(S.weekly.get("w", -1)) != w:
+		var base := {}
+		for m in WEEKLY:
+			base[m[1]] = _stat(m[1])
+		S.weekly = {"w": w, "ids": _pick(WEEKLY, 2, w * 17 + 3), "base": base, "done": []}
+
+func task_list(kind: String) -> Array:
+	_tasks_roll()
+	var st: Dictionary = S.daily if kind == "d" else S.weekly
+	var pool: Array = DAILY if kind == "d" else WEEKLY
+	var out := []
+	for i in st.ids:
+		var m: Array = pool[int(i)]
+		var prog := _stat(m[1]) - int(st.base.get(m[1], 0))
+		out.append({"i": int(i), "txt": m[0], "n": m[2], "rew": m[3], "prog": mini(prog, m[2]), "done": int(i) in st.done})
+	return out
+
+func task_claim(kind: String, i: int) -> void:
+	var st: Dictionary = S.daily if kind == "d" else S.weekly
+	for t in task_list(kind):
+		if t.i == i and not t.done and t.prog >= t.n:
+			st.done.append(i)
+			S.res.et += t.rew
+			add_res("cr", 300.0 * core_lvl() * (1 if kind == "d" else 5))
+			toast.emit("+%d éther" % t.rew, "good")
+			Sfx.play("gem")
+			save_game()
+			changed.emit()
+
+func tasks_claimable() -> int:
+	var n := 0
+	for k in ["d", "w"]:
+		for t in task_list(k):
+			if not t.done and t.prog >= t.n:
+				n += 1
+	return n + mis_claimable()
+
+func chest_ready() -> bool:
+	return int(S.login.d) < today()
+
+func chest_streak() -> int:
+	var d := today()
+	if int(S.login.d) == d - 1:
+		return int(S.login.streak) % 7 + 1
+	if int(S.login.d) == d:
+		return int(S.login.streak)
+	return 1
+
+func chest_reward(day: int) -> Dictionary:
+	var cl := core_lvl()
+	var r := {"et": 5 * day + (20 if day == 7 else 0), "cr": 400.0 * day * cl, "pl": 400.0 * day * cl}
+	if day >= 4:
+		r.sp = "heal" if day < 7 else "haste"
+	return r
+
+func open_chest() -> Dictionary:
+	if not chest_ready():
+		return {}
+	var day := chest_streak()
+	var r := chest_reward(day)
+	S.login = {"d": today(), "streak": day}
+	S.res.et += r.et
+	r.cr = add_res("cr", r.cr)
+	r.pl = add_res("pl", r.pl)
+	if r.has("sp"):
+		S.sp[r.sp] = int(S.sp.get(r.sp, 0)) + 1
+	Sfx.play("win")
+	save_game()
+	changed.emit()
+	return r
+
+# ------------------------------------------------------------------ raids pirates
+func raid_due() -> bool:
+	return core_lvl() >= 2 and int(S.tut) < 0 and now() >= float(S.raid_t) and scene == "home"
+
+func _periodic_check() -> void:
+	if raid_due() and not alerted:
+		alerted = true
+		raid_alert.emit()
+
+var alerted := false
+
+func next_raid() -> void:
+	alerted = false
+	S.raid_t = now() + randf_range(3, 6) * 3600.0
+
+func defense_cfg() -> Dictionary:
+	var base := []
+	for b in home_b():
+		if b.t == "rock" or b.l <= 0:
+			continue
+		base.append({"t": b.t, "x": b.x, "y": b.y, "l": b.l})
+	return {"mode": "defense", "seed": randi() % 1000000000, "base": base, "cl": core_lvl(),
+		"loot": {"cr": floor(S.res.cr * .18), "pl": floor(S.res.pl * .18)}, "shield": 800 * shield_lvl(),
+		"armor": tech("armor"), "optics": tech("optics"), "name": "Raid de " + rival_name(randi() % 9999)}
+
+func apply_defense(bt) -> Dictionary:
+	var st: int = bt.stars()
+	var lost_cr := minf(S.res.cr, floor(bt.got.cr))
+	var lost_pl := minf(S.res.pl, floor(bt.got.pl))
+	S.res.cr -= lost_cr
+	S.res.pl -= lost_pl
+	var tro := 8 if st == 0 else -st * 5
+	_add_tro(tro)
+	if st == 0:
+		S.st.def_wins = int(S.st.get("def_wins", 0)) + 1
+	_log("def", bt, {"stars": st, "pct": bt.pct(), "cr": -lost_cr, "pl": -lost_pl, "tro": tro})
+	S.newlog = int(S.newlog) + 1
+	next_raid()
+	Sfx.play("win" if st == 0 else "lose")
+	save_game()
+	return {"stars": st, "pct": bt.pct(), "cr": -lost_cr, "pl": -lost_pl, "et": 0, "tro": tro, "xp": 0, "used": 0,
+		"name": bt.name, "mode": "defense", "replay": false, "shield": bt.shield_max - bt.shield}
+
+# ------------------------------------------------------------------ attaques
+const RIVALS := ["Zorgath", "Nyx Varenne", "Kaelis", "Draxx", "Orla Thorne", "Vex", "Morrigan-9", "Sable", "Korr",
+	"Ilyana", "Rook", "Tessaly", "Grimm", "Astra Vale", "Jax", "Nebulon", "Selka", "Ragnor", "Cyra", "Volt"]
+
+func rival_name(seed: int) -> String:
+	return "Capitaine " + RIVALS[seed % RIVALS.size()]
+
+func attack_cfg(mode: String, lv: int, extra := {}) -> Dictionary:
+	var cl := core_lvl()
+	var seed := lv * 7919 + 101 if mode == "sector" else randi() % 1000000000
+	var c := {"mode": mode, "lv": lv, "seed": seed, "cl": cl, "army": S.army.duplicate(), "ulv": S.lab.duplicate(),
+		"hero": 0 if hero_busy() else hero_l(), "spells": S.sp.duplicate(), "strike": cl >= 2, "strike_cl": cl,
+		"thrust": tech("thrust"), "reinf": S.reinf.duplicate()}
+	if mode == "raid":
+		var tro := maxi(0, S.tro + (seed % 60) - 30)
+		c.name = "%s · %d trophées" % [rival_name(seed), tro]
+	for k in extra:
+		c[k] = extra[k]
+	return c
+
+func apply_attack(bt) -> Dictionary:
+	var st: int = bt.stars()
+	var mode: String = bt.mode
+	for u in bt.used:
+		var k: String = u
+		if k == "hero":
+			continue
+		if k.begins_with("r_"):
+			var uu := k.substr(2)
+			S.reinf[uu] = maxi(0, int(S.reinf.get(uu, 0)) - bt.used[u])
+		else:
+			S.army[k] = maxi(0, int(S.army.get(k, 0)) - bt.used[u])
+	var n_sp := 0
+	for k in bt.sp_used:
+		S.sp[k] = maxi(0, int(S.sp.get(k, 0)) - bt.sp_used[k])
+		n_sp += bt.sp_used[k]
+	var gcr := 0.0
+	var gpl := 0.0
+	var et := 0
+	var tro := 0
+	var bonus := 0.0
+	if mode != "pvp":
+		var lb: float = D.LEAGUES[league()][3] / 100.0 if mode == "raid" and st > 0 else 0.0
+		gcr = add_res("cr", floor(bt.got.cr * (1 + lb)))
+		gpl = add_res("pl", floor(bt.got.pl * (1 + lb)))
+		bonus = lb
+	if mode == "sector":
+		var prev := sec_stars(bt.lv)
+		if st > prev:
+			et = (st - prev) * (3 + int(ceil(bt.lv / 2.0)))
+			if bt.boss != null and bt.boss.dead and prev == 0:
+				et += 25 + bt.lv * 2
+			S.sec[str(bt.lv)] = st
+	elif mode == "raid":
+		tro = st * 7 + 3 if st > 0 else -6
+		_add_tro(tro)
+	S.res.et += et
+	S.st.des = _stat("des") + bt.des
+	S.st.stars = _stat("stars") + st
+	S.st.spells = _stat("spells") + n_sp
+	if bt.power == 2:
+		S.st.power = _stat("power") + 1
+	if st > 0:
+		S.st.wins = _stat("wins") + 1
+	var xp: int = 4 + st * 3 + (bt.lv if mode == "sector" else bt.cl * 3) / 3
+	if mode == "pvp":
+		xp = 2
+	add_xp(xp)
+	var n_used := 0
+	for u in bt.used:
+		n_used += bt.used[u]
+	_log("att", bt, {"stars": st, "pct": bt.pct(), "cr": gcr, "pl": gpl, "tro": tro})
+	Sfx.play("win" if st > 0 else "lose")
+	save_game()
+	return {"stars": st, "pct": bt.pct(), "cr": gcr, "pl": gpl, "et": et, "tro": tro, "xp": xp, "used": n_used,
+		"name": bt.name, "mode": mode, "replay": false, "bonus": bonus, "boss": bt.boss != null and bt.boss.dead}
+
+# ------------------------------------------------------------------ journal (rediffusions)
+func _log(kind: String, bt, res: Dictionary) -> void:
+	var e := {"k": kind, "t": now(), "name": bt.name, "cfg": bt.log_entry()}
+	for k in res:
+		e[k] = res[k]
+	S.logs.push_front(e)
+	while S.logs.size() > 10:
+		S.logs.pop_back()
+
+# ------------------------------------------------------------------ codes à partager (sauvegarde, base, renforts)
+func _pack(prefix: String, d: Dictionary) -> String:
+	var raw := JSON.stringify(d).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
+	return prefix + Marshalls.raw_to_base64(raw)
+
+func _unpack(prefix: String, code: String) -> Variant:
+	code = code.strip_edges().replace("\n", "").replace(" ", "")
+	if not code.begins_with(prefix):
+		return null
+	var raw := Marshalls.base64_to_raw(code.substr(prefix.length()))
+	if raw.is_empty():
+		return null
+	var txt := raw.decompress_dynamic(4 * 1024 * 1024, FileAccess.COMPRESSION_GZIP).get_string_from_utf8()
+	var d = JSON.parse_string(txt)
+	return d if typeof(d) == TYPE_DICTIONARY else null
+
+func export_save() -> String:
+	save_game()
+	return _pack("NBS1.", S)
+
+func import_save(code: String) -> bool:
+	var d = _unpack("NBS1.", code)
+	if d == null or not d.has("b") or not d.has("res") or typeof(d.b) != TYPE_ARRAY:
+		return false
+	var keep := S
+	S = d
+	_migrate()
+	if core_b().is_empty():
+		S = keep
+		return false
+	S.last = now()
+	save_game()
+	changed.emit()
+	return true
+
+func _me() -> Dictionary:
+	return {"n": S.name, "pid": S.pid, "tro": S.tro, "ally": S.ally.get("name", ""), "tag": S.ally.get("tag", "")}
+
+func base_code() -> String:
+	var lst := []
+	for b in home_b():
+		if b.t != "rock" and b.l > 0:
+			lst.append([b.t, b.x, b.y, b.l])
+	var d := _me()
+	d.b = lst
+	d.cl = core_lvl()
+	return _pack("NBB1.", d)
+
+## Décode et valide une base partagée par un autre joueur.
+func parse_base(code: String) -> Dictionary:
+	var d = _unpack("NBB1.", code)
+	if d == null or typeof(d.get("b")) != TYPE_ARRAY:
+		return {}
+	var occ := {}
+	var base := []
+	var core := false
+	for e in d.b:
+		if typeof(e) != TYPE_ARRAY or e.size() < 4 or typeof(e[0]) != TYPE_STRING:
+			continue
+		var t: String = e[0]
+		if not D.B.has(t) or D.B[t].get("outpost", false) or t == "rock" or t == "boss":
+			continue
+		var s: int = D.B[t].s
+		var x := int(e[1])
+		var y := int(e[2])
+		var l := clampi(int(e[3]), 1, D.B[t].max)
+		if x < 0 or y < 0 or x + s > D.N or y + s > D.N:
+			continue
+		var free := true
+		for i in range(x, x + s):
+			for j in range(y, y + s):
+				if occ.has(Vector2i(i, j)):
+					free = false
+		if not free or base.size() >= 400:
+			continue
+		for i in range(x, x + s):
+			for j in range(y, y + s):
+				occ[Vector2i(i, j)] = true
+		base.append({"t": t, "x": x, "y": y, "l": l})
+		if t == "core":
+			core = true
+	if not core:
+		return {}
+	var who := {"n": str(d.get("n", "Inconnu")).left(24), "pid": str(d.get("pid", "")).left(16), "tro": int(d.get("tro", 0)),
+		"ally": str(d.get("ally", "")).left(24), "tag": str(d.get("tag", "")).left(8)}
+	_meet(who)
+	return {"base": base, "who": who, "cl": clampi(int(d.get("cl", 1)), 1, 8)}
+
+func gift_room() -> int:
+	return 20 + 5 * core_lvl()
+
+func reinf_used() -> int:
+	var n := 0
+	for u in S.reinf:
+		n += D.U[u].sp * int(S.reinf[u])
+	return n
+
+## Crée un colis de renforts (les troupes quittent votre armée).
+func make_gift(units: Dictionary) -> String:
+	var tot := 0
+	var clean := {}
+	for u in units:
+		var n := mini(int(units[u]), int(S.army.get(u, 0)))
+		if n > 0 and D.U.has(u) and u != "hero":
+			clean[u] = n
+			tot += D.U[u].sp * n
+	if clean.is_empty() or tot > 30:
+		return ""
+	for u in clean:
+		S.army[u] = int(S.army[u]) - clean[u]
+	var d := _me()
+	d.u = clean
+	d.lv = {}
+	for u in clean:
+		d.lv[u] = ulv(u)
+	d.nonce = _rand_id(12)
+	S.st.gifts = _stat("gifts") + 1
+	save_game()
+	changed.emit()
+	return _pack("NBT1.", d)
+
+func redeem_gift(code: String) -> String:
+	var d = _unpack("NBT1.", code)
+	if d == null or typeof(d.get("u")) != TYPE_DICTIONARY:
+		return "Code de renforts invalide"
+	var nonce := str(d.get("nonce", ""))
+	if nonce == "" or nonce in S.redeemed:
+		return "Ce colis a déjà été reçu"
+	if str(d.get("pid", "")) == S.pid:
+		return "Vous ne pouvez pas recevoir vos propres renforts"
+	var add := 0
+	var clean := {}
+	for u in d.u:
+		if D.U.has(u) and u != "hero":
+			clean[u] = clampi(int(d.u[u]), 0, 30)
+			add += D.U[u].sp * clean[u]
+	if add <= 0 or add > 30:
+		return "Code de renforts invalide"
+	if reinf_used() + add > gift_room():
+		return "Plus de place pour les renforts (%d/%d)" % [reinf_used(), gift_room()]
+	for u in clean:
+		S.reinf[u] = int(S.reinf.get(u, 0)) + clean[u]
+	S.redeemed.append(nonce)
+	while S.redeemed.size() > 200:
+		S.redeemed.pop_front()
+	_meet({"n": str(d.get("n", "?")).left(24), "pid": str(d.get("pid", "")).left(16), "tro": int(d.get("tro", 0)),
+		"ally": str(d.get("ally", "")).left(24), "tag": str(d.get("tag", "")).left(8)})
+	save_game()
+	changed.emit()
+	return ""
+
+# ------------------------------------------------------------------ alliance
+func create_ally(nm: String) -> void:
+	nm = nm.strip_edges().left(24)
+	if nm == "":
+		return
+	S.ally = {"name": nm, "tag": _rand_id(6), "members": {}}
+	save_game()
+	changed.emit()
+
+func join_ally(nm: String, tag: String) -> void:
+	S.ally = {"name": nm, "tag": tag, "members": S.ally.get("members", {})}
+	save_game()
+	changed.emit()
+
+func leave_ally() -> void:
+	S.ally = {}
+	save_game()
+	changed.emit()
+
+## Mémorise un joueur rencontré via un code ; s'il est de la même alliance, il devient membre.
+func _meet(who: Dictionary) -> void:
+	if who.pid == "" or who.pid == S.pid:
+		return
+	S.seen[who.pid] = {"n": who.n, "tro": who.tro, "ally": who.ally, "tag": who.tag, "t": now()}
+	if S.ally.has("tag") and who.tag == S.ally.tag:
+		S.ally.members[who.pid] = {"n": who.n, "tro": who.tro, "t": now()}
+
+## Classement : vous, les joueurs rencontrés et des rivaux de la ligue.
+func ranking() -> Array:
+	var out := [{"n": S.name + " (vous)", "tro": S.tro, "me": true}]
+	for pid in S.seen:
+		out.append({"n": S.seen[pid].n, "tro": int(S.seen[pid].tro), "friend": true})
+	var r := D.Rng.new(int(S.season.n) * 97 + league())
+	for i in 18:
+		var t := maxi(0, int(S.tro + (r.next() - .45) * 300))
+		out.append({"n": rival_name(int(r.next() * 1000)) + " " + str(int(r.next() * 90) + 10), "tro": t})
+	out.sort_custom(func(a, b): return a.tro > b.tro)
+	return out

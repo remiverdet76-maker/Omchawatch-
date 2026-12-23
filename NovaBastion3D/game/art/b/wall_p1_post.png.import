@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/wall_p1_post.png-7f007e858face8e58e09da0186df
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

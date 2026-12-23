@@ -1,17 +1,19 @@
 extends Node2D
-## Scène principale : monde isométrique, caméra, saisie tactile, colonie et combats.
+## Scène principale : monde isométrique, caméra, saisie tactile, colonie, combats, défenses, rediffusions,
+## cycle jour/nuit, cinématique d'ouverture et orientation portrait/paysage.
 
 const BView := preload("res://scripts/bview.gd")
 const UView := preload("res://scripts/uview.gd")
 const Battle := preload("res://scripts/battle.gd")
 const UIScript := preload("res://scripts/ui.gd")
 
-var mode := "home"
+var mode := "home"            # home | battle | intro
 var bg: Control
 var world: Node2D
 var ground: Sprite2D
 var grid_layer: Node2D
 var objects: Node2D
+var glow: Node2D
 var fx
 var cam: Camera2D
 var ui
@@ -24,6 +26,13 @@ var acc := 0.0
 var speed := 1.0
 var step_us := 0
 var ui_us := 0
+var day_t := 30.0             # position dans le cycle jour/nuit (s)
+var night := 0.0              # 0 = jour, 1 = nuit
+const DAY_LEN := 360.0
+var glow_tex: Texture2D
+var intro_nodes: Array = []
+var portrait := false
+var resolving = null          # défense résolue en arrière-plan (pas d'affichage)
 
 # saisie
 var touches := {}
@@ -42,11 +51,18 @@ class GridLayer extends Node2D:
 	func _draw() -> void:
 		host._draw_grid(self)
 
+class GlowLayer extends Node2D:
+	var host
+	func _draw() -> void:
+		host._draw_glow(self)
+
 class Backdrop extends Control:
 	var stars := []
 	var t := 0.0
 	var cam_pos := Vector2.ZERO
 	var battle := false
+	var night := 0.0
+	var outpost := false
 	func _ready() -> void:
 		set_anchors_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,12 +77,19 @@ class Backdrop extends Control:
 		var sz := size
 		var top := Color("#05061a") if not battle else Color("#12040c")
 		var bot := Color("#1a1440") if not battle else Color("#3a0f1c")
+		if outpost and not battle:
+			top = Color("#03101e")
+			bot = Color("#0f2a48")
+		top = top.lerp(Color("#020210"), night * .6)
+		bot = bot.lerp(Color("#0a0820"), night * .6)
 		var cols := PackedColorArray([top, top, bot, bot])
 		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)]), cols)
 		var neb := [[Vector2(.2, .3), .35, Color(.45, .2, .8, .10)], [Vector2(.8, .65), .45, Color(.1, .5, .9, .09)],
 			[Vector2(.6, .15), .25, Color(.9, .3, .6, .07)]]
 		if battle:
 			neb = [[Vector2(.25, .3), .4, Color(.9, .2, .2, .10)], [Vector2(.75, .7), .45, Color(.9, .5, .1, .08)]]
+		elif outpost:
+			neb = [[Vector2(.3, .25), .4, Color(.2, .6, .9, .10)], [Vector2(.8, .7), .4, Color(.3, .9, .8, .07)]]
 		for n in neb:
 			var c: Vector2 = n[0] * sz - cam_pos * .03
 			for k in 6:
@@ -74,8 +97,8 @@ class Backdrop extends Control:
 		for s in stars:
 			var p: Vector2 = s[0] * sz - cam_pos * .02 * s[3]
 			p = Vector2(fposmod(p.x, sz.x), fposmod(p.y, sz.y))
-			var a: float = s[3] * (.6 + .4 * sin(t * 1.5 + s[2]))
-			draw_circle(p, s[1], Color(.85, .9, 1, a))
+			var a: float = s[3] * (.6 + .4 * sin(t * 1.5 + s[2])) * (1.0 + night * .5)
+			draw_circle(p, s[1], Color(.85, .9, 1, minf(1, a)))
 
 func _ready() -> void:
 	var bl := CanvasLayer.new()
@@ -95,8 +118,28 @@ func _ready() -> void:
 	objects = Node2D.new()
 	objects.y_sort_enabled = true
 	world.add_child(objects)
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(1, 1, 1, 1))
+	gr.set_color(1, Color(1, 1, 1, 0))
+	gr.add_point(.35, Color(1, 1, 1, .45))
+	gt.gradient = gr
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(.5, .5)
+	gt.fill_to = Vector2(1, .5)
+	gt.width = 128
+	gt.height = 128
+	glow_tex = gt
+	glow = GlowLayer.new()
+	glow.host = self
+	glow.z_index = 90
+	var gm := CanvasItemMaterial.new()
+	gm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = gm
+	world.add_child(glow)
 	fx = preload("res://scripts/fx.gd").new()
 	fx.z_index = 100
+	fx.glow_tex = glow_tex
 	world.add_child(fx)
 	cam = Camera2D.new()
 	add_child(cam)
@@ -107,35 +150,107 @@ func _ready() -> void:
 	G.changed.connect(_on_changed)
 	G.toast.connect(func(t, k): ui.toast(t, k))
 	G.floating.connect(func(p, t, c): fx.text(p, t, c))
+	G.raid_alert.connect(_on_raid_alert)
 	G.building_done.connect(func(b):
 		if mode == "home":
 			var s: int = D.B[b.t].s
 			fx.burst(D.iso(b.x + s / 2.0, b.y + s / 2.0) - Vector2(0, 60), Color("#ffd25a"), 24))
-	get_viewport().size_changed.connect(_clamp_cam)
-	go_home()
+	get_viewport().size_changed.connect(_on_resize)
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=", true, 1)
 		dbg[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	apply_orientation()
+	_on_resize()
+	go_home()
+	if dbg.has("night"):
+		day_t = DAY_LEN * .72
+	if int(G.S.tut) == 0 and not dbg.has("scen"):
+		play_intro.call_deferred()
+	elif not dbg.has("scen"):
+		ui.after_load.call_deferred()
+
+# ------------------------------------------------------------------ orientation
+func apply_orientation() -> void:
+	var o: String = G.S.get("orient", "auto")
+	var v := DisplayServer.SCREEN_SENSOR
+	if o == "land":
+		v = DisplayServer.SCREEN_SENSOR_LANDSCAPE
+	elif o == "port":
+		v = DisplayServer.SCREEN_SENSOR_PORTRAIT
+	DisplayServer.screen_set_orientation(v)
+
+func _on_resize() -> void:
+	var ws := get_window().size
+	var p := ws.y > ws.x
+	var want := Vector2i(720, 1280) if p else Vector2i(1280, 720)
+	if get_window().content_scale_size != want:
+		get_window().content_scale_size = want
+	if p != portrait:
+		portrait = p
+		if is_node_ready() and mode != "intro":
+			fit_cam()
+	_clamp_cam()
+	if ui and ui.is_node_ready():
+		ui.on_resize()
 
 # ------------------------------------------------------------------ tests automatisés (-- scen=... shot=...)
 var dbg := {}
 var dbg_f := 0
+
+func _dbg_rich() -> void:
+	G.S.army = {"marine": 20, "titan": 3, "looter": 10, "sapper": 4, "fighter": 3, "cruiser": 1}
+	G.S.sp = {"heal": 1, "freeze": 1, "haste": 1}
+	G.S.tut = -1
+	for b in G.S.b:
+		if b.t == "core":
+			b.l = 4
+	G.S.b.append({"id": 900, "t": "forge", "x": 3, "y": 3, "l": 3, "busy": null, "store": 0})
+	G.S.b.append({"id": 901, "t": "lab", "x": 22, "y": 3, "l": 2, "busy": null, "store": 0})
+	for i in 6:
+		G.S.b.append({"id": 910 + i, "t": "wall", "x": 6 + i, "y": 21, "l": 2, "busy": null, "store": 0})
+	G.S.b.append({"id": 930, "t": "trap_pmine", "x": 14, "y": 6, "l": 1, "busy": null, "store": 0})
+	G.S.b.append({"id": 931, "t": "trap_stasis", "x": 10, "y": 11, "l": 1, "busy": null, "store": 0})
+	G.S.b.append({"id": 932, "t": "cannon", "x": 21, "y": 9, "l": 3, "busy": null, "store": 0})
+	G.S.nid = 1000
+	if not G.S.out:
+		G.unlock_outpost()
+	G.S.tro = 540
+	G.econ()
+	sync_home()
 
 func _dbg_step() -> void:
 	dbg_f += 1
 	var sc: String = dbg.get("scen", "")
 	var shot: String = dbg.get("shot", "/tmp/shot")
 	var f := dbg_f
+	if f == 2 and dbg.has("rich"):
+		_dbg_rich()
 	if f == 15:
 		match sc:
 			"shop": ui.open_shop(dbg.get("tab", "def"))
-			"army": ui.open_army()
-			"lab": ui.open_lab()
+			"army": ui.open_army(dbg.get("tab", "units"))
+			"lab": ui.open_lab(dbg.get("tab", "units"))
 			"sectors": ui.open_sectors()
-			"missions": ui.open_missions()
+			"missions": ui.open_missions(dbg.get("tab", "d"))
 			"settings": ui.open_settings()
+			"chest": ui.open_chest()
+			"league": ui.open_league()
+			"journal": ui.open_journal()
+			"ally": ui.open_alliance()
 			"select": select(G.core_b().id)
+			"wallrow":
+				for b in G.S.b:
+					if b.t == "wall":
+						select(b.id)
+						break
 			"place": start_placement("cannon" if G.lim("cannon") > 0 else "laser")
+			"intro": play_intro()
+			"tut":
+				G.S.tut = int(dbg.get("step", "1"))
+				ui.refresh()
+			"outpost":
+				G.switch_colony()
+				go_home()
 			"upgrade":
 				var b := G.by_id(int(dbg.get("id", "8")))
 				G.upgrade(b)
@@ -143,43 +258,76 @@ func _dbg_step() -> void:
 			"zoom":
 				cam.zoom *= 2.0
 				_clamp_cam()
-			"battle", "raid":
-				if dbg.has("rich"):
-					G.S.army = {"marine": 20, "titan": 3, "looter": 10, "sapper": 4, "fighter": 3, "cruiser": 1}
-					for b in G.S.b:
-						if b.t == "core":
-							b.l = 3
-				start_battle("raid" if sc == "raid" else "sector", int(dbg.get("lv", "1")))
-	if (sc == "battle" or sc == "raid") and battle:
-		if f == 25:
+			"codes":
+				var bc := G.base_code()
+				var pb := G.parse_base(bc)
+				var sc2 := G.export_save()
+				print("CODES base=%d chars parsed=%d buildings save=%d chars import=%s" % [bc.length(), pb.get("base", []).size(), sc2.length(), G.import_save(sc2)])
+				G.S.army = {"marine": 10}
+				var gift := G.make_gift({"marine": 5})
+				G.S.pid = "AUTRE"
+				print("GIFT %d chars redeem='%s' reinf=%s again='%s'" % [gift.length(), G.redeem_gift(gift), G.S.reinf, G.redeem_gift(gift)])
+				get_tree().quit()
+			"defense":
+				start_defense(not dbg.has("instant"))
+			"battle", "raid", "pvp":
+				if sc == "pvp":
+					var pb := G.parse_base(G.base_code())
+					start_attack("pvp", 0, {"base": pb.base, "name": "Défi amical", "cl": pb.cl})
+				else:
+					start_attack("raid" if sc == "raid" else "sector", int(dbg.get("lv", "1")))
+	if sc in ["battle", "raid", "pvp", "defense", "replay"] and battle:
+		if f == 25 and not battle.watch:
 			var pts := [Vector2(1.5, 14), Vector2(14, 1.5), Vector2(26.5, 14), Vector2(14, 26.5)]
 			var k := 0
-			for u in D.UORD:
+			for u in battle.avail.keys():
 				battle.sel = u
 				while battle.avail.get(u, 0) > 0:
 					var p: Vector2 = pts[k % 4] + Vector2(randf_range(-1, 1), randf_range(-1, 1))
 					k += 1
-					var o = battle.deploy(p.x, p.y)
-					if o:
-						var v := UView.new(o)
-						objects.add_child(v)
-						o.view = v
+					if not battle.act(p.x, p.y):
+						break
+			for s in battle.spells.keys():
+				battle.sel = "s_" + s
+				battle.act(13.0 + k % 3, 12.0)
 			if battle.has_strike:
 				battle.sel = "strike"
-				battle.deploy(14, 14)
+				battle.act(14, 14)
 			ui.refresh_battle()
 			speed = float(dbg.get("speed", "3"))
+		if battle.watch and f == 25:
+			speed = float(dbg.get("speed", "3"))
+		if f == 160 and battle.power == 1:
+			battle.use_power()
 		if f % 60 == 0:
 			print("PERF f=%d fps=%d process_ms=%.1f step_ms=%.1f ui_ms=%.1f units=%d nodes=%d" % [f, Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000, step_us / 1000.0, ui_us / 1000.0, battle.units.size(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 		if f == int(dbg.get("mid", "220")):
 			_save(shot + "_mid.png")
 		if battle.shown and not dbg.has("done"):
 			dbg.done = f
-			print("BATTLE stars=%d pct=%d" % [battle.stars(), int(100.0 * battle.des / battle.total)])
+			print("BATTLE mode=%s stars=%d pct=%d events=%d" % [battle.mode, battle.stars(), battle.pct(), battle.events.size()])
 		if dbg.has("done") and f == int(dbg.done) + 20:
 			_save(shot + "_end.png")
+			if sc != "replay" and dbg.has("replay_check"):
+				# rejoue la bataille et compare le résultat (déterminisme)
+				var lg: Dictionary = G.S.logs[0]
+				var b2 = Battle.new()
+				b2.setup(_replay_cfg(lg))
+				b2.resolve()
+				print("REPLAY stars=%d pct=%d (original %d/%d) %s" % [b2.stars(), b2.pct(), lg.stars, lg.pct, "OK" if b2.stars() == lg.stars and b2.pct() == lg.pct else "DIFF"])
+			if sc == "defense" or sc == "battle":
+				if dbg.has("then_replay"):
+					dbg.erase("done")
+					dbg.scen = "replay"
+					dbg.erase("then_replay")
+					start_replay(G.S.logs[0])
+					return
 			get_tree().quit()
 		return
+	if sc == "defense" and dbg.has("instant") and f == 40:
+		_save(shot + "_res.png")
+		print("DEFENSE instant logs=%d" % G.S.logs.size())
+		get_tree().quit()
 	if f == int(dbg.get("at", "70")):
 		_save(shot + ".png")
 		get_tree().quit()
@@ -197,19 +345,27 @@ func go_home() -> void:
 	battle = null
 	fx.battle = null
 	fx.clear()
+	_clear_intro()
 	for c in objects.get_children():
 		c.queue_free()
 	views.clear()
 	sel_id = -1
 	P = null
-	Art.apply(ground, "g/ground_home")
+	Art.apply(ground, "g/ground_outpost" if G.at_outpost() else "g/ground_home")
 	ground.scale = Vector2.ONE / 0.75
 	bg.battle = false
+	bg.outpost = G.at_outpost()
 	speed = 1.0
 	sync_home()
 	fit_cam()
 	ui.set_mode("home")
+	Sfx.track("home")
 	G.save_game()
+
+func switch_colony() -> void:
+	G.switch_colony()
+	go_home()
+	ui.toast("Avant-poste Céruléen" if G.at_outpost() else "Colonie principale", "info")
 
 func sync_home() -> void:
 	if mode != "home":
@@ -311,8 +467,10 @@ func confirm_place() -> void:
 	if b.is_empty():
 		return
 	fx.burst(D.iso(P.x + D.B[t].s / 2.0, P.y + D.B[t].s / 2.0), Color("#ffd25a"), 14)
-	if t == "wall" and G.count("wall") < G.lim("wall") and G.can_afford("cr", G.build_cost("wall")):
-		# continuer la rangée de murs
+	if b.busy != null:
+		Sfx.voice("v_build")
+	if (t == "wall" or t.begins_with("trap_")) and G.count(t) < G.lim(t) and G.can_afford(D.B[t].res, G.build_cost(t)):
+		# continuer la rangée de murs / la pose de pièges
 		var nx: int = P.x + 1
 		var ny: int = P.y
 		if not G.can_place(nx, ny, 1, -1):
@@ -340,9 +498,9 @@ func _end_place() -> void:
 	ui.set_placing(false)
 	sync_home()
 
-# ------------------------------------------------------------------ combat
-func start_battle(m: String, lv: int) -> void:
-	if G.army_used() <= 0:
+# ------------------------------------------------------------------ combats
+func start_attack(m: String, lv: int, extra := {}) -> void:
+	if G.army_used() <= 0 and G.reinf_used() <= 0 and (G.hero_busy() or m == ""):
 		ui.toast("Aucune troupe ! Entraînez une armée au chantier orbital.", "bad")
 		Sfx.play("no")
 		return
@@ -353,33 +511,80 @@ func start_battle(m: String, lv: int) -> void:
 			Sfx.play("no")
 			return
 		G.S.res.pl -= c
+	if G.at_outpost():
+		G.switch_colony()
+	_start(G.attack_cfg(m, lv, extra))
+
+## Défense de la colonie contre un raid pirate : affichée (watch) ou résolue instantanément.
+func start_defense(watch := true) -> void:
+	if G.at_outpost():
+		G.switch_colony()
+	var cfg := G.defense_cfg()
+	if not watch:
+		var b = Battle.new()
+		b.setup(cfg)
+		b.resolve()
+		var r: Dictionary = b.finish()
+		ui.show_result(r)
+		return
+	_start(cfg)
+	Sfx.voice("v_alert")
+
+func _replay_cfg(lg: Dictionary) -> Dictionary:
+	var c: Dictionary = lg.cfg.duplicate(true)
+	c.replay = true
+	return c
+
+func start_replay(lg: Dictionary) -> void:
+	_start(_replay_cfg(lg))
+
+func _start(cfg: Dictionary) -> void:
 	if P != null:
 		cancel_place()
+	ui.close_modal()
 	mode = "battle"
 	G.scene = "battle"
 	for c in objects.get_children():
 		c.queue_free()
 	views.clear()
 	fx.clear()
+	_clear_intro()
 	battle = Battle.new()
 	battle.fx = fx
 	fx.battle = battle
-	battle.setup(m, lv)
+	battle.spawned.connect(_on_spawned)
+	battle.setup(cfg)
 	battle.ended.connect(_on_battle_end)
 	for b in battle.bs:
-		var v := BView.new(b, true, battle)
+		var v := BView.new(b, not battle.defense, battle)
 		objects.add_child(v)
 		b.view = v
-	Art.apply(ground, "g/ground_battle")
+	Art.apply(ground, "g/ground_home" if battle.defense else "g/ground_battle")
 	ground.scale = Vector2.ONE / 0.75
-	bg.battle = true
+	bg.battle = not battle.defense
+	bg.outpost = false
 	speed = 1.0
 	fit_cam()
 	ui.set_mode("battle")
+	Sfx.track("battle")
 	Sfx.play("alarm")
+
+func _on_spawned(u) -> void:
+	var v := UView.new(u)
+	objects.add_child(v)
+	u.view = v
 
 func end_battle_now() -> void:
 	if battle and not battle.over:
+		if battle.watch and not battle.replay:
+			# défense : on termine la simulation sans affichage
+			battle.quiet = true
+			var guard := 0
+			while not battle.over and guard < 20000:
+				battle.step()
+				guard += 1
+			battle.end_t = 0.2
+			return
 		battle.over = true
 		battle.end_t = 0.2
 
@@ -388,16 +593,65 @@ func _on_battle_end() -> void:
 	ui.show_result(r)
 
 func deploy_at(screen: Vector2) -> void:
+	if battle == null or battle.watch:
+		return
 	var g := D.to_grid(_to_world(screen))
 	var was: String = battle.sel
-	var u = battle.deploy(g.x, g.y)
-	if u:
-		var v := UView.new(u)
-		objects.add_child(v)
-		u.view = v
-	elif was != "strike" and not battle.can_deploy_at(g.x, g.y) and was != "":
-		Sfx.play("no")
+	if not battle.act(g.x, g.y):
+		if was != "strike" and not was.begins_with("s_") and was != "" and not battle.can_deploy_at(g.x, g.y):
+			Sfx.play("no")
 	ui.refresh_battle()
+
+func _on_raid_alert() -> void:
+	if mode == "home" and not ui.modal_layer.visible and P == null and not ui.tut_active():
+		ui.show_raid_alert()
+	else:
+		G.alerted = false
+
+# ------------------------------------------------------------------ cinématique d'ouverture
+func play_intro() -> void:
+	mode = "intro"
+	select(-1)
+	ui.set_mode("intro")
+	var vs := get_viewport_rect().size
+	cam.position = Vector2(-600, -900)
+	cam.zoom = Vector2.ONE * .22
+	var fz := minf(vs.x / (D.N * D.HW * 2 * .62), vs.y / (D.N * D.HH * 2 * .9))
+	var tw := create_tween()
+	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(cam, "position", Vector2(0, D.N * D.HH), 11.0)
+	tw.parallel().tween_property(cam, "zoom", Vector2.ONE * clampf(fz, _zmin(), _zmax()), 11.0)
+	# une flotte pirate traverse le ciel au loin
+	var ships := [["u/p_cruiser_d1_f0", Vector2(-2600, -500), 1.0], ["u/p_fighter_d1_f0", Vector2(-2400, -700), .8],
+		["u/p_fighter_d1_f0", Vector2(-2800, -300), .8], ["u/cruiser_d5_f0", Vector2(2600, 600), 1.2], ["u/fighter_d5_f0", Vector2(2900, 420), .9]]
+	for s in ships:
+		var sp := Art.sprite(s[0])
+		sp.position = s[1]
+		sp.scale = Vector2.ONE * s[2]
+		sp.z_index = 60
+		world.add_child(sp)
+		intro_nodes.append(sp)
+		var t2 := create_tween()
+		var dir := Vector2(1, .45) if s[1].x < 0 else Vector2(-1, -.45)
+		t2.tween_property(sp, "position", s[1] + dir * 5200, 14.0)
+	ui.play_intro()
+
+func end_intro() -> void:
+	_clear_intro()
+	if int(G.S.tut) == 0:
+		G.S.tut = 1
+	G.save_game()
+	mode = "home"
+	ui.set_mode("home")
+	fit_cam()
+	Sfx.voice("v_welcome")
+	ui.refresh()
+
+func _clear_intro() -> void:
+	for n in intro_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	intro_nodes.clear()
 
 # ------------------------------------------------------------------ boucle
 func _process(dt: float) -> void:
@@ -409,11 +663,12 @@ func _process(dt: float) -> void:
 		G.econ()
 		if mode == "home":
 			ui.refresh_live()
+	_daynight(dt)
 	if mode == "battle" and battle:
 		acc += minf(dt, .1) * speed
 		var n := 0
 		var t0 := Time.get_ticks_usec()
-		while acc >= 1.0 / 30 and n < 8:
+		while acc >= 1.0 / 30 and n < 12:
 			battle.step(1.0 / 30)
 			acc -= 1.0 / 30
 			n += 1
@@ -421,9 +676,9 @@ func _process(dt: float) -> void:
 		t0 = Time.get_ticks_usec()
 		ui.refresh_battle_live()
 		ui_us = Time.get_ticks_usec() - t0
-		if pressed and not moved and not pinching:
+		if pressed and not moved and not pinching and not battle.watch:
 			hold_t += dt
-			if hold_t > .35:
+			if hold_t > .35 and not battle.sel.begins_with("s_") and battle.sel != "strike":
 				deploy_t -= dt
 				if deploy_t <= 0:
 					deploy_t = .12
@@ -431,6 +686,68 @@ func _process(dt: float) -> void:
 		grid_layer.queue_redraw()
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * fx.shake_amt
 	bg.cam_pos = cam.position
+	ui.tick(dt)
+
+## Cycle jour/nuit (6 min) : teinte du monde, halos des néons la nuit.
+func _daynight(dt: float) -> void:
+	day_t = fmod(day_t + dt, DAY_LEN)
+	var p := day_t / DAY_LEN
+	var nf := 0.0
+	if p < .45:
+		nf = 0.0
+	elif p < .55:
+		nf = smoothstep(.45, .55, p)
+	elif p < .9:
+		nf = 1.0
+	else:
+		nf = 1.0 - smoothstep(.9, 1.0, p)
+	if mode == "battle" and battle and not battle.defense:
+		nf = .25
+	night = nf
+	var dusk := 1.0 - absf(nf - .5) * 2.0
+	var tint := Color.WHITE.lerp(Color(.42, .48, .82), nf * .85)
+	tint = tint.lerp(Color(1.0, .78, .68), dusk * .25)
+	ground.modulate = tint
+	objects.modulate = tint
+	bg.night = nf
+	glow.queue_redraw()
+
+const LIGHTS := {"core": ["#c46bff", 3.0, 150], "reactor": ["#3fe4ff", 2.4, 100], "mine": ["#ff5fd2", 2.0, 30],
+	"lab": ["#9b5bff", 1.8, 100], "laser": ["#ff5a4a", 1.2, 50], "cannon": ["#7aa8ff", 1.2, 50], "arc": ["#ffb04a", 1.6, 200],
+	"missile": ["#ff7a2a", 1.2, 60], "shield": ["#46eaff", 2.6, 110], "forge": ["#b45bff", 2.2, 80], "naval": ["#ffe07a", 2.2, 140],
+	"silo": ["#ff5fd2", 1.3, 70], "tank": ["#3fe4ff", 1.3, 70], "yard": ["#46eaff", 1.6, 60], "camp": ["#46eaff", 1.4, 30],
+	"hub": ["#46eaff", 1.0, 40], "boss": ["#ff4a6a", 3.4, 200], "trap_stasis": ["#8fd8ff", .5, 5]}
+
+func _draw_glow(c: CanvasItem) -> void:
+	var nf := night
+	var t := Time.get_ticks_msec() / 1000.0
+	var list: Array = []
+	if mode == "battle" and battle:
+		for b in battle.bs:
+			if not b.dead and not b.hidden:
+				list.append(b)
+	elif mode != "battle":
+		list = G.S.b
+	var base_a := .08 + .5 * nf
+	if base_a < .1:
+		return
+	for b in list:
+		var t2: String = b.t
+		if not LIGHTS.has(t2) or int(b.l) <= 0:
+			continue
+		var L: Array = LIGHTS[t2]
+		var s: int = D.B[t2].s
+		var p := D.iso(b.x + s / 2.0, b.y + s / 2.0)
+		var col := Color(L[0])
+		var r: float = L[1] * 90.0
+		var fl := .9 + .1 * sin(t * 2.3 + b.x * 1.7 + b.y)
+		# flaque de lumière au sol
+		c.draw_set_transform(p, 0, Vector2(1, .5))
+		c.draw_texture_rect(glow_tex, Rect2(-r * 1.4, -r * 1.4, r * 2.8, r * 2.8), false, Color(col, base_a * .55 * fl))
+		c.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		# halo à hauteur de la source
+		var hp := p - Vector2(0, L[2])
+		c.draw_texture_rect(glow_tex, Rect2(hp - Vector2(r, r) * .7, Vector2(r, r) * 1.4), false, Color(col, base_a * .45 * fl))
 
 func _draw_grid(c: CanvasItem) -> void:
 	if mode == "battle" and battle and battle.zone > 0:
@@ -456,11 +773,16 @@ func _zmax() -> float:
 func fit_cam() -> void:
 	var vs := get_viewport_rect().size
 	cam.position = Vector2(0, D.N * D.HH)
-	var z := minf(vs.x / (D.N * D.HW * 2 * (.55 if mode == "home" else .72)), vs.y / (D.N * D.HH * 2 * .9))
+	var k := .55 if mode == "home" else .72
+	if portrait:
+		k = .8 if mode == "home" else .92
+	var z := minf(vs.x / (D.N * D.HW * 2 * k), vs.y / (D.N * D.HH * 2 * .9))
 	cam.zoom = Vector2.ONE * clampf(z, _zmin(), _zmax())
 	_clamp_cam()
 
 func _clamp_cam() -> void:
+	if cam == null or mode == "intro":
+		return
 	var z := clampf(cam.zoom.x, _zmin(), _zmax())
 	cam.zoom = Vector2(z, z)
 	cam.position.x = clampf(cam.position.x, -D.N * D.HW * .85, D.N * D.HW * .85)
@@ -477,8 +799,13 @@ func _zoom_at(screen: Vector2, f: float) -> void:
 func _to_world(screen: Vector2) -> Vector2:
 	return get_viewport().get_canvas_transform().affine_inverse() * screen
 
+func world_to_screen(p: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform() * p
+
 # ------------------------------------------------------------------ saisie
 func _unhandled_input(e: InputEvent) -> void:
+	if mode == "intro":
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			touches[e.index] = e.position
@@ -545,9 +872,10 @@ func _on_press(p: Vector2) -> void:
 				drag_off = Vector2(P.x + s / 2.0, P.y + s / 2.0) - g
 		elif sel_id >= 0:
 			var b := G.by_id(sel_id)
+			if b.is_empty():
+				return
 			var s: int = D.B[b.t].s
 			if b.t != "rock" and g.x >= b.x and g.x < b.x + s and g.y >= b.y and g.y < b.y + s:
-				# glisser le bâtiment sélectionné pour le déplacer
 				start_placement(b.t, b)
 				drag_ghost = true
 				drag_off = Vector2(b.x + s / 2.0, b.y + s / 2.0) - g

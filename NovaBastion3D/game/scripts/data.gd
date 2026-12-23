@@ -42,9 +42,69 @@ const B := {
 		"d": "Décharge électrique qui rebondit sur plusieurs ennemis."},
 	"wall": {"n": "Mur d'énergie", "s": 1, "max": 8, "cat": "wall", "hp": 380, "res": "cr", "base": 50, "g": 2.3, "t0": 0,
 		"lim": [10, 25, 40, 60, 80, 100, 125, 150], "d": "Barrière qui bloque les troupes au sol."},
+	"forge": {"n": "Forge de sorts", "s": 3, "max": 4, "cat": "army", "hp": 700, "res": "pl", "base": 12000, "g": 2.6,
+		"lim": [0, 0, 1, 1, 1, 1, 1, 1], "d": "Distille des sorts de combat : soin, stase et surcharge. Chaque niveau ajoute un emplacement."},
+	"trap_pmine": {"n": "Mine à plasma", "s": 1, "max": 4, "cat": "trap", "hp": 1, "res": "cr", "base": 400, "g": 2.4, "t0": 0,
+		"lim": [0, 2, 2, 4, 4, 6, 6, 8], "dmg": 140.0, "trig": 1.2, "splash": 1.6, "gnd": true,
+		"d": "Piège invisible pour l'ennemi. Explose au passage des troupes au sol."},
+	"trap_stasis": {"n": "Piège de stase", "s": 1, "max": 4, "cat": "trap", "hp": 1, "res": "cr", "base": 1500, "g": 2.4, "t0": 0,
+		"lim": [0, 0, 1, 2, 2, 3, 3, 4], "trig": 1.0, "splash": 2.2, "stun": 4.0, "gnd": true,
+		"d": "Piège invisible qui immobilise les troupes au sol pendant quelques secondes."},
+	"trap_amine": {"n": "Mine aérienne", "s": 1, "max": 4, "cat": "trap", "hp": 1, "res": "cr", "base": 2500, "g": 2.4, "t0": 0,
+		"lim": [0, 0, 0, 1, 2, 2, 3, 4], "dmg": 600.0, "trig": 3.0, "air": true,
+		"d": "Piège invisible qui frappe violemment un vaisseau ennemi."},
+	"naval": {"n": "Chantier naval", "s": 4, "max": 5, "cat": "army", "hp": 900, "res": "pl", "base": 20000, "g": 2.4, "outpost": true,
+		"lim": [1, 1, 1, 1, 1, 1, 1, 1], "d": "Avant-poste. Accélère de 15 % par niveau l'assemblage des vaisseaux et ajoute 5 places d'armée par niveau."},
+	"shield": {"n": "Bouclier planétaire", "s": 2, "max": 5, "cat": "other", "hp": 600, "res": "cr", "base": 15000, "g": 2.5, "outpost": true,
+		"lim": [1, 1, 1, 1, 1, 1, 1, 1], "d": "Avant-poste. Protège la colonie pendant les raids pirates : absorbe 800 dégâts par niveau."},
+	"boss": {"n": "Vaisseau-mère", "s": 4, "max": 8, "cat": "def", "hp": 6000, "res": "cr", "lim": [0, 0, 0, 0, 0, 0, 0, 0],
+		"dmg": 55.0, "rate": 1.1, "rng": 8.0, "splash": 1.4, "air": true, "gnd": true, "h": 1.8, "volley": 3,
+		"d": "Le vaisseau amiral pirate. Tire des salves sur plusieurs cibles."},
 	"rock": {"n": "Astéroïde", "s": 2, "cat": "rock", "hp": 1, "max": 1, "lim": [0, 0, 0, 0, 0, 0, 0, 0],
 		"d": "Un bloc de roche truffé d'éther. Retirez-le pour récupérer des gemmes."},
 }
+const OUTPOST_TYPES := ["mine", "reactor", "silo", "tank", "laser", "cannon", "wall", "trap_pmine", "naval", "shield"]
+const OUTPOST_CORE := 4
+const LEAGUES := [["Bronze", 0, 20, 0], ["Argent", 200, 40, 10], ["Or", 500, 80, 20], ["Cristal", 1000, 150, 35], ["Nova", 2000, 300, 50]]
+
+const SPELLS := {
+	"heal": {"n": "Soin", "cost": 1500, "t": 30, "r": 3.0, "dur": 4.0, "col": Color("#3fe89a"),
+		"d": "Zone de réparation : soigne vos troupes pendant 4 secondes."},
+	"freeze": {"n": "Stase", "cost": 2500, "t": 45, "r": 3.0, "dur": 5.0, "col": Color("#8fd8ff"),
+		"d": "Fige les défenses et les pièges de la zone pendant 5 secondes."},
+	"haste": {"n": "Surcharge", "cost": 2000, "t": 40, "r": 3.5, "dur": 6.0, "col": Color("#ffd25a"),
+		"d": "Vos troupes dans la zone vont 80 % plus vite et frappent 40 % plus fort."},
+}
+const SORD := ["heal", "freeze", "haste"]
+
+const TECH := {
+	"armor": {"n": "Blindage des défenses", "d": "+8 % de points de structure pour vos bâtiments par niveau", "base": 15000, "res": "cr"},
+	"optics": {"n": "Optique laser", "d": "+6 % de dégâts pour vos défenses par niveau", "base": 20000, "res": "cr"},
+	"extract": {"n": "Extraction rapide", "d": "+12 % de production de cristal et de plasma par niveau", "base": 12000, "res": "cr"},
+	"thrust": {"n": "Propulseurs", "d": "+8 % de vitesse pour vos troupes par niveau", "base": 18000, "res": "pl"},
+	"logistics": {"n": "Logistique", "d": "-10 % de temps d'assemblage des troupes par niveau", "base": 14000, "res": "pl"},
+}
+const TORD := ["armor", "optics", "extract", "thrust", "logistics"]
+
+const HERO := {"n": "Commandante Vega", "hp": 900.0, "dps": 45.0, "rng": 1.6, "spd": 1.7, "max": 10,
+	"d": "Héroïne unique, toujours disponible au combat. Pouvoir « Onde nova » : frappe les bâtiments proches et soigne vos troupes."}
+
+static func hero_cost(l: int) -> int:
+	return nice(6000 * pow(1.9, l - 1))
+
+static func hero_time(l: int) -> int:
+	return int(round(60 * pow(2.0, l - 1)))
+
+static func tech_cost(k: String, l: int) -> int:
+	return nice(TECH[k].base * pow(2.3, l - 1))
+
+static func league_of(tro: int) -> int:
+	var i := 0
+	for k in LEAGUES.size():
+		if tro >= LEAGUES[k][1]:
+			i = k
+	return i
+
 const SHOP_ORDER := ["mine", "reactor", "silo", "tank", "laser", "cannon", "missile", "arc", "wall", "yard", "camp", "lab", "hub"]
 
 const U := {
@@ -58,12 +118,14 @@ const U := {
 		"d": "Exosquelette blindé qui fonce sur les défenses."},
 	"fighter": {"n": "Chasseur", "sp": 4, "hp": 240.0, "dps": 36.0, "rng": 3.0, "spd": 2.6, "air": true, "pref": "any", "cost": 380, "t": 12, "yard": 4,
 		"d": "Vaisseau rapide qui survole les murs."},
+	"hero": {"n": "Vega", "sp": 0, "hp": 900.0, "dps": 45.0, "rng": 1.6, "spd": 1.7, "pref": "any", "cost": 0, "t": 0, "yard": 99,
+		"d": "Commandante Vega"},
 	"cruiser": {"n": "Croiseur", "sp": 14, "hp": 2800.0, "dps": 90.0, "splash": 1.3, "rng": 3.6, "spd": 0.85, "air": true, "pref": "def", "cost": 1700, "t": 40, "yard": 5,
 		"d": "Forteresse volante aux canons à plasma. Cible les défenses."},
 }
 const UORD := ["marine", "looter", "sapper", "titan", "fighter", "cruiser"]
-const UFRAMES := {"marine": 4, "looter": 1, "sapper": 1, "titan": 4, "fighter": 1, "cruiser": 1}
-const UHEIGHT := {"marine": 0.0, "looter": 0.0, "sapper": 0.0, "titan": 0.0, "fighter": 112.0, "cruiser": 184.0}
+const UFRAMES := {"hero": 4, "marine": 4, "looter": 1, "sapper": 1, "titan": 4, "fighter": 1, "cruiser": 1}
+const UHEIGHT := {"hero": 0.0, "marine": 0.0, "looter": 0.0, "sapper": 0.0, "titan": 0.0, "fighter": 112.0, "cruiser": 184.0}
 
 const SECT := ["Kryos", "Vesperia", "Nadir-7", "Halcyon", "Obsidia", "Tarn", "Zéphyrine", "Mordax", "Ilyon", "Cendrelune",
 	"Aurore", "Xyl", "Bastion Rouge", "Nébula Prime", "Orphée", "Sidéra", "Korvax", "Lumen", "Thalass", "Vortex",
