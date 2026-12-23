@@ -11,6 +11,7 @@ var mode := "home"            # home | battle | intro
 var bg: Control
 var world: Node2D
 var ground: Sprite2D
+var scenery: Sprite2D  # décor rendu autour du plateau (plaine, montagnes, installations)
 var grid_layer: Node2D
 var objects: Node2D
 var glow: Node2D
@@ -108,6 +109,9 @@ func _ready() -> void:
 	bl.add_child(bg)
 	world = Node2D.new()
 	add_child(world)
+	scenery = Sprite2D.new()
+	scenery.z_index = -30
+	world.add_child(scenery)
 	ground = Sprite2D.new()
 	ground.z_index = -20
 	world.add_child(ground)
@@ -353,6 +357,7 @@ func go_home() -> void:
 	P = null
 	Art.apply(ground, "g/ground_outpost" if G.at_outpost() else "g/ground_home")
 	ground.scale = Vector2.ONE / 0.75
+	_set_scenery("outpost" if G.at_outpost() else "home")
 	bg.battle = false
 	bg.outpost = G.at_outpost()
 	speed = 1.0
@@ -561,6 +566,7 @@ func _start(cfg: Dictionary) -> void:
 		b.view = v
 	Art.apply(ground, "g/ground_home" if battle.defense else "g/ground_battle")
 	ground.scale = Vector2.ONE / 0.75
+	_set_scenery("home" if battle.defense else "battle")
 	bg.battle = not battle.defense
 	bg.outpost = false
 	speed = 1.0
@@ -708,6 +714,7 @@ func _daynight(dt: float) -> void:
 	var tint := Color.WHITE.lerp(Color(.42, .48, .82), nf * .85)
 	tint = tint.lerp(Color(1.0, .78, .68), dusk * .25)
 	ground.modulate = tint
+	scenery.modulate = tint
 	objects.modulate = tint
 	bg.night = nf
 	glow.queue_redraw()
@@ -765,7 +772,21 @@ func _draw_grid(c: CanvasItem) -> void:
 # ------------------------------------------------------------------ caméra
 func _zmin() -> float:
 	var vs := get_viewport_rect().size
-	return minf(vs.x / (D.N * D.HW * 2 * 1.02), vs.y / (D.N * D.HH * 2 * 1.2))
+	var z := minf(vs.x / (D.N * D.HW * 2 * 1.02), vs.y / (D.N * D.HH * 2 * 1.2))
+	# ne jamais dézoomer au-delà du décor rendu (±62 cases en largeur, ±110 en profondeur autour du centre)
+	var half_w := SCENERY_U * D.HW - D.N * D.HW * .85
+	var half_h := SCENERY_V * D.HH - D.N * D.HH * .9
+	return maxf(z, maxf(vs.x / (2 * half_w), vs.y / (2 * half_h)))
+
+const SCENERY_U := 62.0
+const SCENERY_V := 110.0
+
+func _set_scenery(theme: String) -> void:
+	var nm := "g/env_" + theme
+	scenery.visible = Art.has(nm)
+	if scenery.visible:
+		Art.apply(scenery, nm)
+		scenery.scale = Vector2.ONE / 0.36
 
 func _zmax() -> float:
 	return maxf(1.4, _zmin() * 3)

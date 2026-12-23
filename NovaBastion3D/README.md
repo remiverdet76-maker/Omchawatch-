@@ -12,6 +12,8 @@ Python dans **Blender**, puis rendus avec **Cycles** en vue isométrique (dimét
   - `render_all.py` : rend toutes les images (`python render_all.py ../game/art [groupe…]`)
   - `models2.py` / `render2.py` : héroïne, pirates, pièges, forge de sorts, vaisseau-mère, chantier naval, bouclier
     planétaire, badges de ligue, coffre, fioles de sorts, sol de l'avant-poste et animations des bâtiments
+  - `env.py` / `render_env.py` : décors autour de la base (plaine, cratères, montagnes, spatioport, mines,
+    panneaux solaires, dômes, épave ; variantes volcanique et glaciaire) et sols du plateau découpés par le relief
   - `crop.py` : recadre les images et met à jour `manifest.json`
 - `audio/compose.py` : musique composée (thème de la colonie, thème de combat) et voix des unités, rendues en OGG
 - `game/` : projet Godot
