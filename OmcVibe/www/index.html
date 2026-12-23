@@ -7781,7 +7781,6 @@ function setSonoModeOn(v) {
 // avoir à comprendre le dock ni ouvrir Effet Audio. Zéro nouvelle
 // logique audio : startAmbiance() n'est qu'un raccourci vers
 // setSonoMode()/triggerMagicAuto()/startFlow(), déjà existants.
-const ONBOARD_KEY = 'fbf432-onboarded';
 const AMBIANCES = [
   { mode: 'contraction_charmante', ico: '◐', cls: 'amb1', desc: 'Graves profonds — ancrage, calme' },
   { mode: 'contraction_douce',     ico: '◑', cls: 'amb2', desc: 'Médium grave — détente' },
@@ -7811,7 +7810,6 @@ function startAmbiance(mode) {
   triggerMagicAuto();
   if (!flowing) startFlow();
   closePanel();
-  try { localStorage.setItem(ONBOARD_KEY, '1'); } catch(e) {}
 }
 
 // Fréquence tirée dans [lo,hi] puis calée sur la grille de pas 18Hz — pas
@@ -11573,11 +11571,6 @@ function chaWatchOpen() {
 
 // ── Init ──────────────────────────────────────────────────────────
 function init() {
-  // #205 : capturé AVANT loadState() — un profil déjà sauvegardé (LS_KEY)
-  // ou déjà onboardé (ONBOARD_KEY) ne doit jamais revoir le panneau
-  // Ambiances s'ouvrir tout seul.
-  let _isFirstLaunch = false;
-  try { _isFirstLaunch = !localStorage.getItem(LS_KEY) && !localStorage.getItem(ONBOARD_KEY); } catch(e) {}
   loadState();
   // #166 : "?retour=1" — OmchaWatch ouvert seul depuis le lanceur (aucune
   // instance OmcVibe en cours), le bouton "Retour" de l'horloge navigue
@@ -11672,11 +11665,11 @@ function init() {
   ui('idle', 'Prêt · Cliquez FLUX ou FBF pour rayonner');
   setTimeout(hideSplash, 1400);
 
-  // #205 : premier lancement seulement — propose "✦ Ambiances" une fois le
-  // splash retiré, pour démarrer en un tap sans avoir à explorer le dock.
-  if (_isFirstLaunch) {
-    setTimeout(() => { openTab('panAmbiance'); }, 1700);
-  }
+  // #205/#217 : à chaque nouvelle partie (plus seulement le tout premier
+  // lancement, retour terrain explicite) — propose "✦ Ambiances" une fois
+  // le splash retiré, pour (re)choisir un mode de départ (Contraction
+  // douce, Expansion…) en un tap sans avoir à explorer le dock.
+  setTimeout(() => { openTab('panAmbiance'); }, 1700);
 }
 
 // ═══════════════════════════════════════════════════════════════════
