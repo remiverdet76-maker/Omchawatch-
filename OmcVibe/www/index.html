@@ -3564,7 +3564,14 @@ let masterVol   = 0.70;  // #62 : ramené de 0.85 à 0.70 (retour terrain "gains
 // plus haut reste autour de -5 dBFS, encore sous le seuil du limiteur
 // (-3.6dB) — donc toujours 0 clipping, et l'usage normal (1-3 paires,
 // sans FX extrêmes) reste très loin de toute saturation perceptible.
-const MASTER_GAIN_SCALE = 2.0;
+// #215 : remonté 2.0→3.0 (+3.5 dB, soit +50% de pression sonore perçue).
+// Le pire cas pathologique remonte alors vers -1.5 dBFS — au-dessus du
+// seuil du limiteur (-3.6dB) cette fois, donc ce seuil s'active réellement
+// dans ce cas extrême (c'est précisément son rôle) et ramène le signal
+// sous la marge du plafond dur safetyClip (0.95 FS) AVANT lui — toujours
+// 0 clipping. L'usage normal (1-3 paires) reste loin sous le seuil et
+// n'active pas le limiteur.
+const MASTER_GAIN_SCALE = 3.0;
 
 function waveState(hz) {
   const a = Math.abs(hz);
