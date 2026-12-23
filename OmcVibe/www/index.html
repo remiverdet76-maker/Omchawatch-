@@ -402,7 +402,9 @@ body.fx3d-only #fxDrawerHandle{
      #207 : design verrouillé — valeurs par défaut alignées sur l'arrangement
      validé (110% / -10px / -112px, ras du dock) au lieu du neutre 100/0/0. */
   --flux-scale:1.1;
-  --flux-dx:-10px;
+  /* #216 : remis à 0 (retour terrain "le cercle central doit être centré") —
+     le -10px de #207 décentrait visiblement la sphère Flux vers la gauche. */
+  --flux-dx:0px;
   --flux-dy:-112px;
 }
 .vp-wrap{
@@ -1139,7 +1141,7 @@ body.vis-lite .fx-fader-knob.fx-fader-active{ box-shadow:0 0 10px rgba(255,225,1
 .dcell{
   position:relative;
   display:flex;align-items:center;justify-content:center;gap:.35rem;
-  flex:1 1 0;min-width:0;width:auto;height:calc(64px * var(--dock-cell-scale,1));padding:0 .4rem; /* #52 : +36% vs #32 (43px→58px) ; #154 : +6px ; #155 : réglable via Créateur */
+  flex:1 1 0;min-width:0;width:auto;height:calc(64px * var(--dock-cell-scale,1));padding:0 .2rem; /* #52 : +36% vs #32 (43px→58px) ; #154 : +6px ; #155 : réglable via Créateur ; #216 : .4rem→.2rem, reprend de la place pour le texte ("Effet Audio"/"Paramètres" tenaient sur 2 lignes) */
   border-radius:18px;border:1.5px solid; /* #137 : 11px→18px, galbe plus organique qu'un rectangle strict */
   cursor:pointer;user-select:none;-webkit-user-select:none;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
@@ -1187,7 +1189,12 @@ body.vis-lite .fx-fader-knob.fx-fader-active{ box-shadow:0 0 10px rgba(255,225,1
 .dcell-green.dc-on{ background:rgba(90,255,160,.28);box-shadow:0 0 14px rgba(90,255,160,.4); }
 /* BLEU translucide — Paramètres */
 .dcell-blue{ background:rgba(60,170,255,.14);border-color:rgba(80,190,255,.5);color:#78C6FF; }
-.dcell-blue .dcell-name{ font-size:calc(10.88px * var(--dock-text-scale,1)) !important;letter-spacing:.02em; } /* #72 : !important nécessaire — sinon écrasé par la règle mobile générique .dcell-name (cf. media query plus bas), "Paramètres" tient sur 2 lignes sans casser au milieu d'un mot */
+.dcell-blue .dcell-name{ font-size:calc(10.5px * var(--dock-text-scale,1)) !important;letter-spacing:.02em; } /* #72 : !important nécessaire — sinon écrasé par la règle mobile générique .dcell-name (cf. media query plus bas) ; #216 : 10.88px→10.5px, "Paramètres" tient maintenant sur une seule ligne */
+/* #216 : même traitement pour "Effet Audio" — retour terrain "le texte ne
+   doit pas être coupé dans les cases" : au lieu de retomber sur 2 lignes
+   (voire de casser un mot), une police dédiée plus compacte le fait tenir
+   en un seul bloc sur une ligne, comme les 3 autres cellules. */
+.dcell-green .dcell-name{ font-size:calc(10px * var(--dock-text-scale,1)) !important;letter-spacing:.02em; }
 
 /* ── Chaque cellule = 1 sphère "extra" (raccourci) + bouton principal, en
    flux flexbox normal, SANS espace entre eux (gap:0 — sphère et cellule
