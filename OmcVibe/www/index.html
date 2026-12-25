@@ -130,9 +130,31 @@ body.fx3d-only #bottom-dock,
 body.fx3d-only #dock-toggle-row,
 body.fx3d-only #dcFluxFloat,
 body.fx3d-only #btn-back-menu,
+body.fx3d-only #btn-fullmoon-shortcut,
 body.fx3d-only #fxDrawerHandle{
   display:none !important;
 }
+
+/* #223 : raccourci discret Bol Pleine Lune — écran principal, coin
+   haut-droit (symétrique du bouton Retour en haut-gauche), tap = on/off
+   direct sans ouvrir le menu Samples. */
+#btn-fullmoon-shortcut{
+  position:fixed;top:14px;right:14px;z-index:9000;
+  width:38px;height:38px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.1rem;line-height:1;
+  background:rgba(10,4,30,.5);backdrop-filter:blur(8px);
+  border:1.5px solid rgba(200,180,255,.3);
+  color:rgba(220,200,255,.5);
+  cursor:pointer;transition:all .22s;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+#btn-fullmoon-shortcut.on{
+  border-color:rgba(255,210,120,.75);color:#FFDE8C;
+  background:radial-gradient(circle at 40% 35%,rgba(255,210,120,.2),rgba(10,4,30,.75));
+  box-shadow:0 0 16px rgba(255,210,120,.45);
+}
+#btn-fullmoon-shortcut:active{transform:scale(.9);}
 
 /* Dock bas — Flux + Nav horizontaux */
 #bottom-dock{
@@ -2436,6 +2458,9 @@ body.theme-flux #cosmic-bg{filter:hue-rotate(150deg) saturate(1.3) brightness(.8
 </head>
 <body class="theme-or" data-html-import-id="html-import-0" data-template-id="__page-root">
 
+<!-- #223 : raccourci discret Bol Pleine Lune (on/off direct, écran principal) -->
+<button id="btn-fullmoon-shortcut" class="canva-button" onclick="setFullMoonOn(!FULLMOON_STATE.on)" title="Bol Pleine Lune : on/off">🥣</button>
+
 <!-- Splash OmcVibe -->
 <div id="splash-36" class="hide" data-html-import-id="html-import-1" style="display: none;">
   <img onerror="this.style.display='none'" data-html-import-id="html-import-2" data-template-id="img-0" class="canva-image" src="img/omcvibe432-logo.jpg" alt="OmcVibe432">
@@ -3225,15 +3250,22 @@ Lignes lumineuses colorées par ratio fréquentiel sacré.
     </div>
   </div>
 
-  <!-- #222 : Bol de cristal "Pleine Lune" — set synthétisé, calé sur la
-       fréquence maître, routé dans le même rack FX que les vrais samples. -->
+  <!-- #222/#223 : Bols "Pleine Lune" — set synthétisé (Cristal ou 7 Métaux),
+       calé sur la fréquence maître, routé dans le même rack FX que les
+       vrais samples. -->
   <div style="margin-top:.6rem;padding:.5rem;background:rgba(200,180,255,.05);border:1px solid rgba(200,180,255,.18);border-radius:9px;" class="canva-container">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.45rem;">
-      <span style="font-size:.72rem;color:#E8D8FF;font-weight:600;" class="canva-text">🌕 Bol de cristal — Pleine Lune</span>
+      <span style="font-size:.72rem;color:#E8D8FF;font-weight:600;" class="canva-text">🌕 Bols — Pleine Lune</span>
       <label class="fx-toggle"><input type="checkbox" id="ck-fullmoon" onchange="setFullMoonOn(this.checked)"><span class="fx-tog-track"></span></label>
     </div>
 
-    <div style="display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem;font-size:.68rem;color:rgba(220,200,255,.7);">
+    <div style="font-size:.62rem;color:rgba(220,200,255,.5);margin-bottom:.3rem;">Type de bol</div>
+    <div class="filt-mode-row">
+      <button class="filt-mode-btn fm-type-btn" data-type="cristal" onclick="setFullMoonType('cristal')">Cristal</button>
+      <button class="filt-mode-btn fm-type-btn" data-type="7metaux" onclick="setFullMoonType('7metaux')">7 Métaux</button>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:.4rem;margin:.4rem 0;font-size:.68rem;color:rgba(220,200,255,.7);">
       <label style="display:flex;align-items:center;gap:.3rem;cursor:pointer;">
         <input type="checkbox" id="fm-follow-master" checked onchange="setFullMoonFollowMaster(this.checked)"> Suit la fréquence maître
       </label>
@@ -3254,6 +3286,21 @@ Lignes lumineuses colorées par ratio fréquentiel sacré.
       <span style="font-size:.7rem;color:rgba(220,200,255,.6);min-width:52px;" class="canva-text">Volume</span>
       <input type="range" id="fm-vol" min="0" max="1" step="0.01" value="0.32" style="flex:1;color:#D2B8FF;" oninput="setFullMoonVol(this.value)" class="canva-input">
       <span id="fm-vol-v" style="font-size:.68rem;color:rgba(220,200,255,.7);min-width:34px;text-align:right;">32%</span>
+    </div>
+
+    <!-- #223 : reprise automatique à intervalle aléatoire (10-60s) -->
+    <div style="margin-top:.5rem;padding-top:.45rem;border-top:1px solid rgba(200,180,255,.14);">
+      <label style="display:flex;align-items:center;justify-content:space-between;font-size:.68rem;color:rgba(220,200,255,.7);cursor:pointer;">
+        <span>🔀 Reprise automatique aléatoire</span>
+        <input type="checkbox" id="fm-auto-on" onchange="setFullMoonAutoRandom(this.checked)">
+      </label>
+      <div id="fm-auto-range-row" style="display:none;align-items:center;gap:.4rem;margin-top:.4rem;font-size:.68rem;color:rgba(220,200,255,.7);">
+        <span>Entre</span>
+        <input type="number" id="fm-auto-min" min="10" max="60" step="1" value="10" style="width:52px;background:rgba(200,180,255,.1);border:1px solid rgba(200,180,255,.35);border-radius:6px;color:#E8D8FF;text-align:right;padding:.1rem .3rem;" onchange="setFullMoonAutoMin(this.value)">
+        <span>et</span>
+        <input type="number" id="fm-auto-max" min="10" max="60" step="1" value="60" style="width:52px;background:rgba(200,180,255,.1);border:1px solid rgba(200,180,255,.35);border-radius:6px;color:#E8D8FF;text-align:right;padding:.1rem .3rem;" onchange="setFullMoonAutoMax(this.value)">
+        <span>secondes</span>
+      </div>
     </div>
   </div>
 
@@ -6604,10 +6651,17 @@ const FULLMOON_INTERVALS = [
 // caractéristique du cristal) ou 'frottee' (frotté — montée lente,
 // continu tant que le flux tourne, comme un bol tenu en main). noteHz :
 // null = suit la fréquence maître (comportement par défaut demandé) ;
-// sinon fondamentale figée par l'utilisateur (override manuel).
-const FULLMOON_STATE = { on: false, intervals: ['1'], strike: 'frappee', vol: 0.32, noteHz: null };
+// sinon fondamentale figée par l'utilisateur (override manuel). type :
+// 'cristal' (pur, peu inharmonique) ou '7metaux' (alliage traditionnel,
+// même profil de partiels que le bol tibétain de Cage de Faraday —
+// bien plus riche/inharmonique). autoRandom : reprise automatique du bol
+// à intervalle aléatoire (autoMinS–autoMaxS secondes) tant que le flux
+// tourne, pour "accompagner le jeu" sans dépendre uniquement des tirages.
+const FULLMOON_STATE = { on: false, intervals: ['1'], strike: 'frappee', type: 'cristal', vol: 0.32, noteHz: null,
+  autoRandom: false, autoMinS: 10, autoMaxS: 60 };
 let _fmBus = null;
 let _fmVoices = {}; // key d'intervalle -> voix en cours (mode frottée uniquement)
+let _fmAutoTimer = null;
 
 function _fmFund() { return FULLMOON_STATE.noteHz || masterFreq; }
 function _fmActiveIntervals() { return FULLMOON_INTERVALS.filter(iv => FULLMOON_STATE.intervals.includes(iv.key)); }
@@ -6620,17 +6674,24 @@ function _ensureFullMoonBus() {
   return _fmBus;
 }
 
-// Profil de partiels mesuré sur de vrais bols de cristal (bien plus pur/peu
-// inharmonique qu'un bol tibétain métallique) : fondamentale dominante +
-// octave discrète + un soupçon de ~2.76x. Chaque partiel = 2 sinus très
-// légèrement désaccordés (±3.5 cents) pour un battement doux/vivant, même
-// technique que les bols de Cage de Faraday.
-const FULLMOON_PARTIALS = [ { r: 1, a: 1 }, { r: 2.0, a: 0.18 }, { r: 2.76, a: 0.08 } ];
+// Deux profils de partiels :
+// - cristal : pur, peu inharmonique (fondamentale dominante + octave
+//   discrète + un soupçon de ~2.76x).
+// - 7metaux : alliage traditionnel (or/argent/mercure/cuivre/fer/étain/
+//   plomb) — bien plus riche en harmoniques réels, même profil mesuré que
+//   le bol tibétain "medium" de Cage de Faraday (projet sœur de cette app).
+// Chaque partiel = 2 sinus très légèrement désaccordés (±3.5 cents) pour
+// un battement doux/vivant, même technique que Cage de Faraday.
+const FULLMOON_PARTIALS_BY_TYPE = {
+  cristal:  [ { r: 1, a: 1 }, { r: 2.0,  a: 0.18 }, { r: 2.76, a: 0.08 } ],
+  '7metaux':[ { r: 1, a: 1 }, { r: 2.47, a: 0.46 }, { r: 3.86, a: 0.24 }, { r: 5.12, a: 0.12 } ],
+};
 function _fmBuildVoice(hz) {
   const c = audioCtx();
   const g = c.createGain(); g.gain.value = 0;
   const oscs = [];
-  FULLMOON_PARTIALS.forEach(p => {
+  const partials = FULLMOON_PARTIALS_BY_TYPE[FULLMOON_STATE.type] || FULLMOON_PARTIALS_BY_TYPE.cristal;
+  partials.forEach(p => {
     [-1, 1].forEach(sign => {
       const o = c.createOscillator(); o.type = 'sine';
       o.frequency.value = Math.max(16, hz * p.r);
@@ -6708,20 +6769,77 @@ function _fmRetune() {
   if (FULLMOON_STATE.strike === 'frottee') _fmGlideSustain();
   else _fmStrike();
 }
+// Reprise automatique : re-frappe (ou re-gonfle, en frottée) le bol à un
+// intervalle aléatoire tiré dans [autoMinS, autoMaxS] secondes, tant que
+// le bol est actif et le flux en cours — rearme à chaque fois, s'arrête
+// proprement si le bol/le flux est coupé entre-temps.
+function _fmScheduleAuto() {
+  clearTimeout(_fmAutoTimer); _fmAutoTimer = null;
+  if (!FULLMOON_STATE.on || !FULLMOON_STATE.autoRandom || !flowing) return;
+  const lo = FULLMOON_STATE.autoMinS, hi = Math.max(lo, FULLMOON_STATE.autoMaxS);
+  const delayS = lo + Math.random() * (hi - lo);
+  _fmAutoTimer = setTimeout(() => {
+    if (!FULLMOON_STATE.on || !FULLMOON_STATE.autoRandom || !flowing) return;
+    if (FULLMOON_STATE.strike === 'frottee') _fmStartSustain(); else _fmStrike();
+    _fmScheduleAuto();
+  }, delayS * 1000);
+}
+function _fmStopAuto() { clearTimeout(_fmAutoTimer); _fmAutoTimer = null; }
+
 function _fmOnFlowStart() {
   if (!FULLMOON_STATE.on) return;
   if (FULLMOON_STATE.strike === 'frottee') _fmStartSustain();
   else _fmStrike();
+  _fmScheduleAuto();
 }
 function _fmOnFlowStop() {
   _fmStopSustain(true);
+  _fmStopAuto();
 }
 
 function setFullMoonOn(v) {
   FULLMOON_STATE.on = !!v;
   const ck = document.getElementById('ck-fullmoon'); if (ck) ck.checked = FULLMOON_STATE.on;
+  _syncFullMoonShortcut(); // #223
   if (flowing) { if (FULLMOON_STATE.on) _fmOnFlowStart(); else _fmOnFlowStop(); }
   saveState();
+}
+// #223 : raccourci discret écran principal — tap = on/off direct, sans
+// passer par le menu Samples (retour terrain explicite).
+function _syncFullMoonShortcut() {
+  const b = document.getElementById('btn-fullmoon-shortcut');
+  if (b) b.classList.toggle('on', FULLMOON_STATE.on);
+}
+function setFullMoonType(type) {
+  if (type !== 'cristal' && type !== '7metaux') return;
+  const changed = FULLMOON_STATE.type !== type;
+  FULLMOON_STATE.type = type;
+  document.querySelectorAll('.fm-type-btn').forEach(b => b.classList.toggle('active', b.dataset.type === type));
+  if (flowing && changed) { _fmStopSustain(true); if (FULLMOON_STATE.on) { if (FULLMOON_STATE.strike === 'frottee') _fmStartSustain(); else _fmStrike(); } }
+  saveState();
+}
+function setFullMoonAutoRandom(v) {
+  FULLMOON_STATE.autoRandom = !!v;
+  const ck = document.getElementById('fm-auto-on'); if (ck) ck.checked = FULLMOON_STATE.autoRandom;
+  const row = document.getElementById('fm-auto-range-row'); if (row) row.style.display = FULLMOON_STATE.autoRandom ? 'flex' : 'none';
+  if (flowing) { if (FULLMOON_STATE.on) _fmScheduleAuto(); else _fmStopAuto(); }
+  saveState();
+}
+function setFullMoonAutoMin(v) {
+  FULLMOON_STATE.autoMinS = Math.max(10, Math.min(60, parseFloat(v) || 10));
+  if (FULLMOON_STATE.autoMaxS < FULLMOON_STATE.autoMinS) FULLMOON_STATE.autoMaxS = FULLMOON_STATE.autoMinS;
+  _fmSyncAutoUI();
+  saveState();
+}
+function setFullMoonAutoMax(v) {
+  FULLMOON_STATE.autoMaxS = Math.max(10, Math.min(60, parseFloat(v) || 60));
+  if (FULLMOON_STATE.autoMinS > FULLMOON_STATE.autoMaxS) FULLMOON_STATE.autoMinS = FULLMOON_STATE.autoMaxS;
+  _fmSyncAutoUI();
+  saveState();
+}
+function _fmSyncAutoUI() {
+  const mn = document.getElementById('fm-auto-min'); if (mn) mn.value = FULLMOON_STATE.autoMinS;
+  const mx = document.getElementById('fm-auto-max'); if (mx) mx.value = FULLMOON_STATE.autoMaxS;
 }
 function setFullMoonVol(v) {
   FULLMOON_STATE.vol = Math.max(0, Math.min(1, parseFloat(v)));
@@ -6786,8 +6904,13 @@ function _fmSyncUI() {
   const vol = document.getElementById('fm-vol'); if (vol) vol.value = FULLMOON_STATE.vol;
   const volV = document.getElementById('fm-vol-v'); if (volV) volV.textContent = Math.round(FULLMOON_STATE.vol * 100) + '%';
   document.querySelectorAll('.fm-strike-btn').forEach(b => b.classList.toggle('active', b.dataset.strike === FULLMOON_STATE.strike));
+  document.querySelectorAll('.fm-type-btn').forEach(b => b.classList.toggle('active', b.dataset.type === FULLMOON_STATE.type));
   document.querySelectorAll('.fm-int-btn').forEach(b => b.classList.toggle('active', FULLMOON_STATE.intervals.includes(b.dataset.key)));
+  const autoCk = document.getElementById('fm-auto-on'); if (autoCk) autoCk.checked = FULLMOON_STATE.autoRandom;
+  const autoRow = document.getElementById('fm-auto-range-row'); if (autoRow) autoRow.style.display = FULLMOON_STATE.autoRandom ? 'flex' : 'none';
+  _fmSyncAutoUI();
   _fmSyncNoteUI();
+  _syncFullMoonShortcut();
 }
 
 // ── #181b/#182/#198 : mode "Egocha Sage" ────────────────────────────
@@ -11147,8 +11270,12 @@ function loadState() {
         if (valid.length) FULLMOON_STATE.intervals = valid;
       }
       if (s.fullMoon.strike==='frappee' || s.fullMoon.strike==='frottee') FULLMOON_STATE.strike = s.fullMoon.strike;
+      if (s.fullMoon.type==='cristal' || s.fullMoon.type==='7metaux') FULLMOON_STATE.type = s.fullMoon.type;
       if (typeof s.fullMoon.vol==='number' && s.fullMoon.vol>=0 && s.fullMoon.vol<=1) FULLMOON_STATE.vol = s.fullMoon.vol;
       if (s.fullMoon.noteHz===null || (typeof s.fullMoon.noteHz==='number' && s.fullMoon.noteHz>=16 && s.fullMoon.noteHz<=2000)) FULLMOON_STATE.noteHz = s.fullMoon.noteHz;
+      if (typeof s.fullMoon.autoRandom==='boolean') FULLMOON_STATE.autoRandom = s.fullMoon.autoRandom;
+      if (typeof s.fullMoon.autoMinS==='number' && s.fullMoon.autoMinS>=10 && s.fullMoon.autoMinS<=60) FULLMOON_STATE.autoMinS = s.fullMoon.autoMinS;
+      if (typeof s.fullMoon.autoMaxS==='number' && s.fullMoon.autoMaxS>=10 && s.fullMoon.autoMaxS<=60) FULLMOON_STATE.autoMaxS = s.fullMoon.autoMaxS;
     }
     if (s.coherence && typeof s.coherence==='object') { // #209
       if (typeof s.coherence.durationMin==='number' && s.coherence.durationMin>=1 && s.coherence.durationMin<=20) COHERENCE_STATE.durationMin = s.coherence.durationMin;
