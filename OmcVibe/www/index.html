@@ -1161,13 +1161,18 @@ body.vis-lite .fx-fader-knob.fx-fader-active{ box-shadow:0 0 10px rgba(255,225,1
 .dcell-txt{ display:flex;flex-direction:column;align-items:center;line-height:1.05;min-width:0;overflow:hidden; }
 /* #165 : font-size en px fixe × --dock-text-scale (jamais rem) — indépendant
    de setUISize (Taille du texte globale), réglable séparément via Créateur
-   → "Taille texte du Dock" (cf. setCreatorDockTextScale). */
-.dcell-name{ font-family:var(--font-deco,'Cinzel Decorative'),serif;font-size:calc(14.72px * var(--dock-text-scale,1));letter-spacing:.04em;font-weight:700; /* #72 : -0.06rem, laisse de la marge à .dcell-sub */
+   → "Taille texte du Dock" (cf. setCreatorDockTextScale).
+   #221 : × --dock-cell-scale AUSSI désormais (retour terrain "la police du
+   dock doit s'adapter à la taille des cellules") — grossir/réduire les
+   cellules ("Taille cellules dock") fait maintenant suivre le texte
+   proportionnellement ; "Taille texte du Dock" reste un réglage fin
+   indépendant PAR-DESSUS cette taille de base. */
+.dcell-name{ font-family:var(--font-deco,'Cinzel Decorative'),serif;font-size:calc(14.72px * var(--dock-cell-scale,1) * var(--dock-text-scale,1));letter-spacing:.04em;font-weight:700; /* #72 : -0.06rem, laisse de la marge à .dcell-sub */
   white-space:normal;overflow:hidden;max-width:100%;text-align:center;overflow-wrap:break-word; }
 /* #72 : "Aléatoire" débordait/était coupé ("Aléatoir") — même traitement
    que .dcell-name (retour à la ligne + coupure de mot en dernier recours)
    au lieu d'un nowrap qui débordait silencieusement de la cellule. */
-.dcell-sub{ font-family:var(--font-body,'IM Fell English'),serif;font-size:calc(15.68px * var(--dock-text-scale,1));font-weight:bold;opacity:.85;
+.dcell-sub{ font-family:var(--font-body,'IM Fell English'),serif;font-size:calc(15.68px * var(--dock-cell-scale,1) * var(--dock-text-scale,1));font-weight:bold;opacity:.85;
   white-space:normal;overflow-wrap:break-word;max-width:100%;text-align:center; }
 .dcell-ico{ font-size:1.56rem;flex-shrink:0; } /* #52 : +36% */
 /* #154 : ⚙ discrète, uniforme sur les 4 cellules principales du dock —
@@ -1189,12 +1194,12 @@ body.vis-lite .fx-fader-knob.fx-fader-active{ box-shadow:0 0 10px rgba(255,225,1
 .dcell-green.dc-on{ background:rgba(90,255,160,.28);box-shadow:0 0 14px rgba(90,255,160,.4); }
 /* BLEU translucide — Paramètres */
 .dcell-blue{ background:rgba(60,170,255,.14);border-color:rgba(80,190,255,.5);color:#78C6FF; }
-.dcell-blue .dcell-name{ font-size:calc(10.5px * var(--dock-text-scale,1)) !important;letter-spacing:.02em; } /* #72 : !important nécessaire — sinon écrasé par la règle mobile générique .dcell-name (cf. media query plus bas) ; #216 : 10.88px→10.5px, "Paramètres" tient maintenant sur une seule ligne */
+.dcell-blue .dcell-name{ font-size:calc(10.5px * var(--dock-cell-scale,1) * var(--dock-text-scale,1)) !important;letter-spacing:.02em; } /* #72 : !important nécessaire — sinon écrasé par la règle mobile générique .dcell-name (cf. media query plus bas) ; #216 : 10.88px→10.5px, "Paramètres" tient maintenant sur une seule ligne ; #221 : × --dock-cell-scale aussi */
 /* #216 : même traitement pour "Effet Audio" — retour terrain "le texte ne
    doit pas être coupé dans les cases" : au lieu de retomber sur 2 lignes
    (voire de casser un mot), une police dédiée plus compacte le fait tenir
    en un seul bloc sur une ligne, comme les 3 autres cellules. */
-.dcell-green .dcell-name{ font-size:calc(10px * var(--dock-text-scale,1)) !important;letter-spacing:.02em; }
+.dcell-green .dcell-name{ font-size:calc(10px * var(--dock-cell-scale,1) * var(--dock-text-scale,1)) !important;letter-spacing:.02em; }
 
 /* ── Chaque cellule = 1 sphère "extra" (raccourci) + bouton principal, en
    flux flexbox normal, SANS espace entre eux (gap:0 — sphère et cellule
@@ -2270,8 +2275,8 @@ body.theme-flux #cosmic-bg{filter:hue-rotate(150deg) saturate(1.3) brightness(.8
   #fxDrawer { bottom: 161px !important; } /* #171/#176 : suit la hauteur mobile du dock */
 
   .dcell { height: calc(64px * var(--dock-cell-scale,1)) !important; } /* #52 : +36% vs #32 (45px→61px) ; #154 : +3px ; #155 : réglable */
-  .dcell-name { font-size: calc(13.12px * var(--dock-text-scale,1)) !important; } /* #72 : réduit, "Aléatoire"/"Paramètres" débordaient ; #165 : px×scale, pas rem */
-  .dcell-sub  { font-size: calc(14.08px * var(--dock-text-scale,1)) !important; } /* #72 : réduit + retour à la ligne (cf. règle de base) au lieu de nowrap ; #165 : idem */
+  .dcell-name { font-size: calc(13.12px * var(--dock-cell-scale,1) * var(--dock-text-scale,1)) !important; } /* #72 : réduit, "Aléatoire"/"Paramètres" débordaient ; #165 : px×scale, pas rem ; #221 : × --dock-cell-scale aussi */
+  .dcell-sub  { font-size: calc(14.08px * var(--dock-cell-scale,1) * var(--dock-text-scale,1)) !important; } /* #72 : réduit + retour à la ligne (cf. règle de base) au lieu de nowrap ; #165 : idem ; #221 : idem */
   .dcell-extra { width: 34px !important; height: 34px !important; } /* #52 : -36% vs #32 (53px→34px) */
   .dcell-flux { width: 96px !important; height: 96px !important; margin-bottom: 8px !important; } /* #147 : taille max sans chevauchement sur mobile (84px→96px) — le gap
     réel entre les 2 colonnes du dock ne descend jamais sous ~112px, même sur les plus petits écrans (320px CSS) ; 96px garde ≥8px de marge de chaque côté */
@@ -2429,7 +2434,7 @@ body.theme-flux #cosmic-bg{filter:hue-rotate(150deg) saturate(1.3) brightness(.8
 #sample-rec-meter-fill{height:100%;width:0%;background:linear-gradient(90deg,#86FFC0,#FFD060 72%,#FF6B6B 92%);}
 </style>
 </head>
-<body class="mode-simple theme-or" data-html-import-id="html-import-0" data-template-id="__page-root">
+<body class="theme-or" data-html-import-id="html-import-0" data-template-id="__page-root">
 
 <!-- Splash OmcVibe -->
 <div id="splash-36" class="hide" data-html-import-id="html-import-1" style="display: none;">
@@ -7813,12 +7818,45 @@ function startAmbiance(mode) {
   if (mode === 'surprise') {
     RAND_OPTS.sonoModeOn = false;
     const ck = document.getElementById('ck-sono-on'); if (ck) ck.checked = false;
+    triggerMagicAuto();
   } else if (SONO_MODES[mode]) {
     setSonoMode(mode); // sonoModeOn=true + SONO_MODE + saveState
+    triggerMagicAuto();
+    _ambianceTrimToFourOsc(); // #219 : 4 oscillateurs (2 paires) pour un tirage Ambiance
   }
-  triggerMagicAuto();
   if (!flowing) startFlow();
   closePanel();
+}
+// #219 : ouvre "✦ Ambiances" pour un nouveau tirage — contrairement à
+// openTab()/tPanel() (qui FERME le panneau si on le rappelle alors qu'il
+// est déjà ouvert), un 2e tap sur Flux doit laisser le menu ouvert, pas le
+// refermer sans rien proposer.
+function _openAmbianceForNewGame() {
+  if (_openPanel === 'panAmbiance') return;
+  openTab('panAmbiance');
+}
+// Tirage Ambiance volontairement épuré : fondamentale + 1 seule harmonique
+// (4 oscillateurs, 2 paires) au lieu des 5 paires habituelles du mode
+// Sonothérapie (_applySonoMode) — retour terrain explicite. N'affecte que
+// les tirages lancés depuis ce menu ; le mode Sonothérapie utilisé ailleurs
+// (coché manuellement dans Effet Audio) garde ses 5 paires.
+function _ambianceTrimToFourOsc() {
+  if (!SONO_LAST_HARM_IDX.length) return;
+  const keep = SONO_LAST_HARM_IDX[0];
+  PAIRS.forEach((pair, idx) => {
+    if (idx === MASTER_IDX || idx === keep) return;
+    _sonoMuteForce(idx, true);
+  });
+  SONO_LAST_HARM_IDX = [keep];
+  if (flowing) {
+    PAIRS.forEach((pair, idx) => {
+      tuneOsc(pair.pingala.id, calcPFreq(idx));
+      tuneOsc(pair.ida.id, calcIFreq(idx));
+    });
+  }
+  PAIRS.forEach((_, idx) => updatePairUI(idx));
+  patchRandomTable();
+  if (typeof patchOscDrawer === 'function') patchOscDrawer();
 }
 
 // Fréquence tirée dans [lo,hi] puis calée sur la grille de pas 18Hz — pas
@@ -11429,7 +11467,11 @@ function _loadAdvanced() {
 // ce contrôle est PUREMENT visuel, jamais un second endroit pour régler
 // un oscillateur.
 const MEDITATION_KEY = 'fbf432-meditation';
-let MEDITATION_MODE = true;
+// #220 : défaut basculé sur false (retour terrain "laisse le mode sphère
+// oscillateur affiché par défaut") — chaque oscillateur a maintenant sa
+// propre sphère visible dès le premier lancement, au lieu du Mode
+// Méditation épuré (toujours disponible, juste plus le défaut).
+let MEDITATION_MODE = false;
 function setMeditationMode(v) {
   MEDITATION_MODE = !!v;
   document.body.classList.toggle('mode-simple', MEDITATION_MODE);
@@ -11439,7 +11481,7 @@ function setMeditationMode(v) {
   if (typeof updateDockDisplays === 'function') updateDockDisplays();
 }
 function _loadMeditationMode() {
-  let on = true; // défaut : comportement actuel (écran épuré) inchangé
+  let on = false; // #220 : défaut = sphères d'oscillateurs visibles
   try { const s = localStorage.getItem(MEDITATION_KEY); if (s !== null) on = s === '1'; } catch(e) {}
   MEDITATION_MODE = on;
   document.body.classList.toggle('mode-simple', on);
@@ -11860,7 +11902,10 @@ const DOCK_ACTIONS = {
   // → Tirage Aléatoire.
   openRand:      { label: 'Tirage Aléatoire',               fn: () => triggerMagicAuto() },
   soloMaster:    { label: 'Solo fréquence maître',          fn: () => _dockSoloMaster() },
-  randomAll:     { label: 'Nouveau jeu aléatoire',          fn: () => triggerMagicAuto() },
+  // #219 : retour terrain — chaque "nouveau jeu aléatoire" (tap Flux) doit
+  // d'abord proposer le menu "✦ Ambiances" plutôt que tirer directement ;
+  // le tirage lui-même part de startAmbiance() une fois un choix fait.
+  randomAll:     { label: 'Nouveau jeu aléatoire',          fn: () => _openAmbianceForNewGame() },
   openSamples:   { label: 'Ouvrir Samples',                 fn: () => tPanel('panSamples', null) },
   sampleAnchor:  { label: 'Jeu aléatoire sur fréquence du sample', fn: () => { if (typeof sampleAutoGame === 'function') sampleAutoGame(); } },
   sampleStop:    { label: 'Stop sample',                    fn: () => { if (typeof sampleStop === 'function') sampleStop(); } },
