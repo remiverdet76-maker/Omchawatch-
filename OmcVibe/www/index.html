@@ -4528,8 +4528,17 @@ function initFXChain() {
   // « 0 clipping » demandée — dernier maillon avant la sortie matérielle.
   safetyClip = c.createWaveShaper();
   safetyClip.oversample = '4x';
-  { const n = 2048, curve = new Float32Array(n), k = 1.2, ceiling = 0.95;
-    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = ceiling * Math.tanh(k * x) / Math.tanh(k); }
+  // #218 : l'ancienne formule (ceiling·tanh(k·x)/tanh(k)) avait une pente À
+  // L'ORIGINE > 1 (≈1.37, soit +2.7dB) — un filet de sécurité est censé être
+  // TRANSPARENT en usage normal, pas amplifier en douce tout ce qui le
+  // traverse. Mesuré (Playwright) comme une des causes du retour terrain
+  // "le son sature" : ce +2.7dB caché s'ajoutait à toute la chaîne de gain
+  // en amont sans que personne ne l'ait vu venir. Nouvelle formule
+  // (ceiling·tanh(x/ceiling)) : pente = 1 pile à l'origine (aucun gain
+  // ajouté sur un signal normal), même plafond dur à 0,95, saturation
+  // toujours aussi douce au-delà.
+  { const n = 2048, curve = new Float32Array(n), ceiling = 0.95;
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = ceiling * Math.tanh(x / ceiling); }
     safetyClip.curve = curve; }
 
   // ── FX EN FIN DE CHAÎNE, GLOBAUX, INDÉPENDANTS DU JEU ──────────────
