@@ -3225,6 +3225,38 @@ Lignes lumineuses colorées par ratio fréquentiel sacré.
     </div>
   </div>
 
+  <!-- #222 : Bol de cristal "Pleine Lune" — set synthétisé, calé sur la
+       fréquence maître, routé dans le même rack FX que les vrais samples. -->
+  <div style="margin-top:.6rem;padding:.5rem;background:rgba(200,180,255,.05);border:1px solid rgba(200,180,255,.18);border-radius:9px;" class="canva-container">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.45rem;">
+      <span style="font-size:.72rem;color:#E8D8FF;font-weight:600;" class="canva-text">🌕 Bol de cristal — Pleine Lune</span>
+      <label class="fx-toggle"><input type="checkbox" id="ck-fullmoon" onchange="setFullMoonOn(this.checked)"><span class="fx-tog-track"></span></label>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem;font-size:.68rem;color:rgba(220,200,255,.7);">
+      <label style="display:flex;align-items:center;gap:.3rem;cursor:pointer;">
+        <input type="checkbox" id="fm-follow-master" checked onchange="setFullMoonFollowMaster(this.checked)"> Suit la fréquence maître
+      </label>
+      <input type="number" id="fm-note-input" disabled min="16" max="2000" step="0.1" style="width:72px;font-family:var(--font-body,'IM Fell English'),serif;background:rgba(200,180,255,.1);border:1px solid rgba(200,180,255,.35);border-radius:6px;color:#E8D8FF;text-align:right;padding:.1rem .3rem;" onchange="setFullMoonNoteHz(this.value)">
+      <span>Hz</span>
+    </div>
+
+    <div style="font-size:.62rem;color:rgba(220,200,255,.5);margin-bottom:.3rem;">Intervalles du set</div>
+    <div id="fm-int-row" style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.45rem;"></div>
+
+    <div style="font-size:.62rem;color:rgba(220,200,255,.5);margin-bottom:.3rem;">Type de frappe</div>
+    <div class="filt-mode-row">
+      <button class="filt-mode-btn fm-strike-btn" data-strike="frappee" onclick="setFullMoonStrike('frappee')">Frappée</button>
+      <button class="filt-mode-btn fm-strike-btn" data-strike="frottee" onclick="setFullMoonStrike('frottee')">Frottée</button>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:.4rem;margin-top:.45rem;">
+      <span style="font-size:.7rem;color:rgba(220,200,255,.6);min-width:52px;" class="canva-text">Volume</span>
+      <input type="range" id="fm-vol" min="0" max="1" step="0.01" value="0.32" style="flex:1;color:#D2B8FF;" oninput="setFullMoonVol(this.value)" class="canva-input">
+      <span id="fm-vol-v" style="font-size:.68rem;color:rgba(220,200,255,.7);min-width:34px;text-align:right;">32%</span>
+    </div>
+  </div>
+
   <!-- Rack de lecture dédié (indépendant du jeu) -->
   <div style="margin-top:.6rem;padding:.5rem;background:rgba(0,0,0,.2);border:1px solid rgba(200,170,255,.14);border-radius:9px;" class="canva-container">
     <div style="font-size:.66rem;letter-spacing:.1em;color:rgba(200,170,255,.6);text-transform:uppercase;margin-bottom:.45rem;" class="canva-container">Lecture · indépendant du jeu</div>
@@ -5037,6 +5069,7 @@ async function startFlow() {
     if (SUBDRONE_STATE.on) _startSubDrone(); // #16 (roadmap)
     if (EGOCHA_SAGE_STATE.on) _startEgochaSage(); // #181b
     _startVoiceEngine(); // #208 : no-op si aucune des 2 voix n'est activée
+    if (typeof _fmOnFlowStart === 'function') _fmOnFlowStart(); // #222
     if (typeof _fxUpdateVisibility === 'function') _fxUpdateVisibility(); // #176
     ui('live', 'En expansion…');
   } catch(err) {
@@ -5144,6 +5177,7 @@ async function stopFlow() {
     _stopSubDrone(); // #16 (roadmap)
     _stopEgochaSage(); // #181b
     _stopVoiceEngine(); // #208
+    if (typeof _fmOnFlowStop === 'function') _fmOnFlowStop(); // #222
     _lfoGain=_breathLFO=_breathGain=_breathDepthGain=_driftLFO=_driftDepth=masterGain=analyser=null;
     PAIRS.forEach((_, i) => updateOrbUI(i));
     const mc = document.getElementById('vpc-p' + MASTER_IDX);
@@ -5898,6 +5932,7 @@ function _odSetFreqDirect(i, targetHz) {
     });
     if (typeof _retuneSubDrone === 'function') _retuneSubDrone();
     if (typeof _retuneVoice === 'function') _retuneVoice(); // #208
+    if (typeof _fmRetune === 'function') _fmRetune(); // #222
     saveState();
     return;
   }
@@ -6544,6 +6579,215 @@ function setVoiceSwell(v) {
   if (_voiceSwellLFO) _voiceSwellLFO.frequency.setTargetAtTime(1 / VOICE_STATE.swell, aNow(), 0.5);
   const el = document.getElementById('sv-voice-swell'); if (el) el.textContent = VOICE_STATE.swell + 's';
   saveState();
+}
+
+// ── #222 : "Bol de cristal — Pleine Lune" ───────────────────────────
+// Set de bols de cristal synthétisé (pas de fichier audio — poids APK,
+// licence, impossible à accorder proprement sur la fréquence maître,
+// même raisonnement que la Voix/#208) : fondamentale calée sur masterFreq
+// par défaut, un bol par intervalle choisi (table déjà utilisée ailleurs
+// dans l'app, HARMONIC_RATIOS). Activable depuis le menu Samples, routé
+// dans le MÊME rack FX que les vrais samples (ensureSampleFX) — profite
+// du filtre/EQ12/reverb/delay/limiter déjà en place, retour terrain
+// "activation depuis le menu sample".
+const FULLMOON_INTERVALS = [
+  { key: '1',    label: 'Fondamentale', r: 1 },
+  { key: '9_8',  label: '2nde Maj.',    r: 9/8 },
+  { key: '5_4',  label: '3ce Maj.',     r: 5/4 },
+  { key: '4_3',  label: '4te juste',    r: 4/3 },
+  { key: '3_2',  label: '5te juste',    r: 3/2 },
+  { key: '5_3',  label: '6te Maj.',     r: 5/3 },
+  { key: '16_9', label: '7me min.',     r: 16/9 },
+  { key: '2',    label: 'Octave',       r: 2 },
+];
+// strike: 'frappee' (maillet — attaque courte, décroissance très longue,
+// caractéristique du cristal) ou 'frottee' (frotté — montée lente,
+// continu tant que le flux tourne, comme un bol tenu en main). noteHz :
+// null = suit la fréquence maître (comportement par défaut demandé) ;
+// sinon fondamentale figée par l'utilisateur (override manuel).
+const FULLMOON_STATE = { on: false, intervals: ['1'], strike: 'frappee', vol: 0.32, noteHz: null };
+let _fmBus = null;
+let _fmVoices = {}; // key d'intervalle -> voix en cours (mode frottée uniquement)
+
+function _fmFund() { return FULLMOON_STATE.noteHz || masterFreq; }
+function _fmActiveIntervals() { return FULLMOON_INTERVALS.filter(iv => FULLMOON_STATE.intervals.includes(iv.key)); }
+
+function _ensureFullMoonBus() {
+  if (_fmBus) return _fmBus;
+  const c = audioCtx();
+  _fmBus = c.createGain(); _fmBus.gain.value = FULLMOON_STATE.vol;
+  _fmBus.connect(ensureSampleFX().in);
+  return _fmBus;
+}
+
+// Profil de partiels mesuré sur de vrais bols de cristal (bien plus pur/peu
+// inharmonique qu'un bol tibétain métallique) : fondamentale dominante +
+// octave discrète + un soupçon de ~2.76x. Chaque partiel = 2 sinus très
+// légèrement désaccordés (±3.5 cents) pour un battement doux/vivant, même
+// technique que les bols de Cage de Faraday.
+const FULLMOON_PARTIALS = [ { r: 1, a: 1 }, { r: 2.0, a: 0.18 }, { r: 2.76, a: 0.08 } ];
+function _fmBuildVoice(hz) {
+  const c = audioCtx();
+  const g = c.createGain(); g.gain.value = 0;
+  const oscs = [];
+  FULLMOON_PARTIALS.forEach(p => {
+    [-1, 1].forEach(sign => {
+      const o = c.createOscillator(); o.type = 'sine';
+      o.frequency.value = Math.max(16, hz * p.r);
+      o.detune.value = sign * 3.5;
+      const pg = c.createGain(); pg.gain.value = p.a * 0.5;
+      o.connect(pg); pg.connect(g);
+      o.start();
+      oscs.push({ o, ratio: p.r });
+    });
+  });
+  return { oscs, g };
+}
+
+// Frappée : un coup = une nouvelle enveloppe par intervalle actif (attaque
+// douce du maillet ~70ms puis décroissance exponentielle très longue —
+// le cristal sonne bien plus longtemps qu'un métal).
+function _fmStrike() {
+  if (!FULLMOON_STATE.on || !flowing) return;
+  const bus = _ensureFullMoonBus();
+  const active = _fmActiveIntervals(); if (!active.length) return;
+  const fund = _fmFund(), now = aNow();
+  const perVoice = 1 / active.length;
+  active.forEach(iv => {
+    const v = _fmBuildVoice(fund * iv.r);
+    v.g.connect(bus);
+    v.g.gain.cancelScheduledValues(now);
+    v.g.gain.setValueAtTime(0, now);
+    v.g.gain.linearRampToValueAtTime(perVoice, now + 0.07);
+    v.g.gain.setTargetAtTime(0, now + 0.07, 4.5);
+    const stopAt = now + 16;
+    v.oscs.forEach(({o}) => { try { o.stop(stopAt); } catch(e) {} });
+    setTimeout(() => { try { v.g.disconnect(); } catch(e) {} }, (stopAt - now + 0.5) * 1000);
+  });
+}
+
+// Frottée : voix continues tant que le flux tourne, montée lente à
+// l'activation, glissement doux vers la nouvelle fondamentale à chaque
+// tirage (jamais de re-déclenchement sec, comme un bol tenu en main).
+function _fmStartSustain() {
+  _fmStopSustain(true);
+  if (!FULLMOON_STATE.on || FULLMOON_STATE.strike !== 'frottee' || !flowing) return;
+  const bus = _ensureFullMoonBus();
+  const active = _fmActiveIntervals(); if (!active.length) return;
+  const fund = _fmFund(), perVoice = 1 / active.length;
+  active.forEach(iv => {
+    const v = _fmBuildVoice(fund * iv.r);
+    v.g.connect(bus);
+    v.g.gain.setTargetAtTime(perVoice, aNow(), 2.2);
+    _fmVoices[iv.key] = v;
+  });
+}
+function _fmStopSustain(fast) {
+  const now = aNow();
+  Object.keys(_fmVoices).forEach(k => {
+    const v = _fmVoices[k];
+    v.g.gain.setTargetAtTime(0, now, fast ? 0.4 : 1.8);
+    const oscs = v.oscs, g = v.g;
+    setTimeout(() => { try { oscs.forEach(({o}) => o.stop()); g.disconnect(); } catch(e) {} }, (fast ? 0.6 : 2.4) * 1000);
+  });
+  _fmVoices = {};
+}
+// Glisse les voix "frottée" déjà actives vers la fondamentale courante,
+// sans les réattaquer — à chaque tirage/fréquence maître modifiée.
+function _fmGlideSustain() {
+  const fund = _fmFund();
+  Object.keys(_fmVoices).forEach(k => {
+    const v = _fmVoices[k];
+    v.oscs.forEach(({ o, ratio }) => o.frequency.setTargetAtTime(Math.max(16, fund * ratio), aNow(), 0.6));
+  });
+}
+// Appelé à chaque changement de fréquence maître (nouveau tirage ou
+// réglage manuel) — frappée : nouveau coup ; frottée : glisse en douceur.
+function _fmRetune() {
+  if (!FULLMOON_STATE.on) return;
+  if (FULLMOON_STATE.strike === 'frottee') _fmGlideSustain();
+  else _fmStrike();
+}
+function _fmOnFlowStart() {
+  if (!FULLMOON_STATE.on) return;
+  if (FULLMOON_STATE.strike === 'frottee') _fmStartSustain();
+  else _fmStrike();
+}
+function _fmOnFlowStop() {
+  _fmStopSustain(true);
+}
+
+function setFullMoonOn(v) {
+  FULLMOON_STATE.on = !!v;
+  const ck = document.getElementById('ck-fullmoon'); if (ck) ck.checked = FULLMOON_STATE.on;
+  if (flowing) { if (FULLMOON_STATE.on) _fmOnFlowStart(); else _fmOnFlowStop(); }
+  saveState();
+}
+function setFullMoonVol(v) {
+  FULLMOON_STATE.vol = Math.max(0, Math.min(1, parseFloat(v)));
+  if (_fmBus) _fmBus.gain.setTargetAtTime(FULLMOON_STATE.vol, aNow(), 0.3);
+  const el = document.getElementById('fm-vol-v'); if (el) el.textContent = Math.round(FULLMOON_STATE.vol * 100) + '%';
+  saveState();
+}
+function setFullMoonStrike(type) {
+  if (type !== 'frappee' && type !== 'frottee') return;
+  const changed = FULLMOON_STATE.strike !== type;
+  FULLMOON_STATE.strike = type;
+  document.querySelectorAll('.fm-strike-btn').forEach(b => b.classList.toggle('active', b.dataset.strike === type));
+  if (flowing && changed) { _fmStopSustain(true); if (FULLMOON_STATE.on) _fmOnFlowStart(); }
+  saveState();
+}
+function toggleFullMoonInterval(key) {
+  const i = FULLMOON_STATE.intervals.indexOf(key);
+  if (i >= 0) {
+    if (FULLMOON_STATE.intervals.length === 1) return; // au moins 1 intervalle actif
+    FULLMOON_STATE.intervals.splice(i, 1);
+  } else {
+    FULLMOON_STATE.intervals.push(key);
+  }
+  document.querySelectorAll('.fm-int-btn').forEach(b => b.classList.toggle('active', FULLMOON_STATE.intervals.includes(b.dataset.key)));
+  if (flowing && FULLMOON_STATE.on && FULLMOON_STATE.strike === 'frottee') _fmStartSustain(); // reconstruit avec le nouveau set
+  saveState();
+}
+function setFullMoonFollowMaster(follow) {
+  if (follow) {
+    FULLMOON_STATE.noteHz = null;
+  } else if (FULLMOON_STATE.noteHz == null) {
+    FULLMOON_STATE.noteHz = masterFreq;
+  }
+  _fmSyncNoteUI();
+  if (flowing && FULLMOON_STATE.on) { if (FULLMOON_STATE.strike === 'frottee') _fmGlideSustain(); }
+  saveState();
+}
+function setFullMoonNoteHz(v) {
+  const hz = parseFloat(v);
+  if (isNaN(hz)) return;
+  FULLMOON_STATE.noteHz = Math.max(16, Math.min(2000, hz));
+  if (flowing && FULLMOON_STATE.on) _fmRetune();
+  saveState();
+}
+function _fmSyncNoteUI() {
+  const ck = document.getElementById('fm-follow-master'); if (ck) ck.checked = FULLMOON_STATE.noteHz == null;
+  const input = document.getElementById('fm-note-input');
+  if (input) {
+    input.disabled = FULLMOON_STATE.noteHz == null;
+    input.value = Math.round((FULLMOON_STATE.noteHz || masterFreq) * 10) / 10;
+  }
+}
+function _buildFullMoonIntervalRow() {
+  const row = document.getElementById('fm-int-row');
+  if (!row) return;
+  row.innerHTML = FULLMOON_INTERVALS.map(iv =>
+    `<button class="filt-mode-btn fm-int-btn" data-key="${iv.key}" style="flex:0 0 auto;padding:.3rem .5rem;" onclick="toggleFullMoonInterval('${iv.key}')">${iv.label}</button>`
+  ).join('');
+}
+function _fmSyncUI() {
+  const ck = document.getElementById('ck-fullmoon'); if (ck) ck.checked = FULLMOON_STATE.on;
+  const vol = document.getElementById('fm-vol'); if (vol) vol.value = FULLMOON_STATE.vol;
+  const volV = document.getElementById('fm-vol-v'); if (volV) volV.textContent = Math.round(FULLMOON_STATE.vol * 100) + '%';
+  document.querySelectorAll('.fm-strike-btn').forEach(b => b.classList.toggle('active', b.dataset.strike === FULLMOON_STATE.strike));
+  document.querySelectorAll('.fm-int-btn').forEach(b => b.classList.toggle('active', FULLMOON_STATE.intervals.includes(b.dataset.key)));
+  _fmSyncNoteUI();
 }
 
 // ── #181b/#182/#198 : mode "Egocha Sage" ────────────────────────────
@@ -8341,6 +8585,7 @@ function setMasterFreq(f) {
   });
   _retuneSubDrone(); // #16 (roadmap)
   if (typeof _retuneVoice === 'function') _retuneVoice(); // #208
+  if (typeof _fmRetune === 'function') _fmRetune(); // #222
   saveState();
 }
 // #169 : cellule violette (_purpleFreqStep/_purpleFreqKey/_purpleFreqValidate)
@@ -10811,6 +11056,7 @@ function _doSave() {
       pairComp: PAIR_COMP_STATE.on,
       subDrone: { ...SUBDRONE_STATE },
       voice: { ...VOICE_STATE }, // #208
+      fullMoon: { ...FULLMOON_STATE, intervals: [...FULLMOON_STATE.intervals] }, // #222
       coherence: { ...COHERENCE_STATE }, // #209
       egochaSage: { ...EGOCHA_SAGE_STATE }, // #181b
       deltaCharacter: DELTA_CHARACTER_MODE,
@@ -10893,6 +11139,16 @@ function loadState() {
       if (typeof s.voice.female==='boolean') VOICE_STATE.female = s.voice.female;
       if (typeof s.voice.vol==='number' && s.voice.vol>=0 && s.voice.vol<=0.4) VOICE_STATE.vol = s.voice.vol;
       if (typeof s.voice.swell==='number' && s.voice.swell>=6 && s.voice.swell<=30) VOICE_STATE.swell = s.voice.swell;
+    }
+    if (s.fullMoon && typeof s.fullMoon==='object') { // #222
+      if (typeof s.fullMoon.on==='boolean') FULLMOON_STATE.on = s.fullMoon.on;
+      if (Array.isArray(s.fullMoon.intervals) && s.fullMoon.intervals.length) {
+        const valid = s.fullMoon.intervals.filter(k => FULLMOON_INTERVALS.some(iv => iv.key === k));
+        if (valid.length) FULLMOON_STATE.intervals = valid;
+      }
+      if (s.fullMoon.strike==='frappee' || s.fullMoon.strike==='frottee') FULLMOON_STATE.strike = s.fullMoon.strike;
+      if (typeof s.fullMoon.vol==='number' && s.fullMoon.vol>=0 && s.fullMoon.vol<=1) FULLMOON_STATE.vol = s.fullMoon.vol;
+      if (s.fullMoon.noteHz===null || (typeof s.fullMoon.noteHz==='number' && s.fullMoon.noteHz>=16 && s.fullMoon.noteHz<=2000)) FULLMOON_STATE.noteHz = s.fullMoon.noteHz;
     }
     if (s.coherence && typeof s.coherence==='object') { // #209
       if (typeof s.coherence.durationMin==='number' && s.coherence.durationMin>=1 && s.coherence.durationMin<=20) COHERENCE_STATE.durationMin = s.coherence.durationMin;
@@ -11023,6 +11279,7 @@ function exportState() {
     strictHeadphone: STRICT_HEADPHONE_MODE, pairComp: PAIR_COMP_STATE.on,
     subDrone: { ...SUBDRONE_STATE },
     voice: { ...VOICE_STATE }, // #208
+    fullMoon: { ...FULLMOON_STATE, intervals: [...FULLMOON_STATE.intervals] }, // #222
     coherence: { ...COHERENCE_STATE }, // #209
     egochaSage: { ...EGOCHA_SAGE_STATE }, // #181b
     invisibleHand: INVISIBLE_HAND_STATE.on,
@@ -11674,6 +11931,10 @@ function init() {
 
   // #205 : grille Ambiances (panAmbiance), prête dès l'ouverture du panneau
   buildAmbianceGrid();
+
+  // #222 : chips d'intervalles du Bol de cristal (panSamples)
+  _buildFullMoonIntervalRow();
+  _fmSyncUI();
 
   // Build vesica spheres
   buildVesicaPairs();
