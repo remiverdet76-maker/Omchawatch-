@@ -2459,7 +2459,7 @@ body.theme-flux #cosmic-bg{filter:hue-rotate(150deg) saturate(1.3) brightness(.8
 <body class="theme-or" data-html-import-id="html-import-0" data-template-id="__page-root">
 
 <!-- #223 : raccourci discret Bol Pleine Lune (on/off direct, écran principal) -->
-<button id="btn-fullmoon-shortcut" class="canva-button" onclick="setFullMoonOn(!FULLMOON_STATE.on)" title="Bol Pleine Lune : on/off">🥣</button>
+<button id="btn-fullmoon-shortcut" class="canva-button" title="Tap : Bol Pleine Lune on/off · Appui long : ouvrir le menu Bol">🥣</button>
 
 <!-- Splash OmcVibe -->
 <div id="splash-36" class="hide" data-html-import-id="html-import-1" style="display: none;">
@@ -3253,7 +3253,7 @@ Lignes lumineuses colorées par ratio fréquentiel sacré.
   <!-- #222/#223 : Bols "Pleine Lune" — set synthétisé (Cristal ou 7 Métaux),
        calé sur la fréquence maître, routé dans le même rack FX que les
        vrais samples. -->
-  <div style="margin-top:.6rem;padding:.5rem;background:rgba(200,180,255,.05);border:1px solid rgba(200,180,255,.18);border-radius:9px;" class="canva-container">
+  <div id="fm-panel" style="margin-top:.6rem;padding:.5rem;background:rgba(200,180,255,.05);border:1px solid rgba(200,180,255,.18);border-radius:9px;" class="canva-container">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.45rem;">
       <span style="font-size:.72rem;color:#E8D8FF;font-weight:600;" class="canva-text">🌕 Bols — Pleine Lune</span>
       <label class="fx-toggle"><input type="checkbox" id="ck-fullmoon" onchange="setFullMoonOn(this.checked)"><span class="fx-tog-track"></span></label>
@@ -3263,6 +3263,13 @@ Lignes lumineuses colorées par ratio fréquentiel sacré.
     <div class="filt-mode-row">
       <button class="filt-mode-btn fm-type-btn" data-type="cristal" onclick="setFullMoonType('cristal')">Cristal</button>
       <button class="filt-mode-btn fm-type-btn" data-type="7metaux" onclick="setFullMoonType('7metaux')">7 Métaux</button>
+    </div>
+
+    <div style="font-size:.62rem;color:rgba(220,200,255,.5);margin:.4rem 0 .3rem;">Taille du bol</div>
+    <div class="filt-mode-row">
+      <button class="filt-mode-btn fm-size-btn" data-size="petit" onclick="setFullMoonSize('petit')">Petit</button>
+      <button class="filt-mode-btn fm-size-btn" data-size="moyen" onclick="setFullMoonSize('moyen')">Moyen</button>
+      <button class="filt-mode-btn fm-size-btn" data-size="grand" onclick="setFullMoonSize('grand')">Grand</button>
     </div>
 
     <div style="display:flex;align-items:center;gap:.4rem;margin:.4rem 0;font-size:.68rem;color:rgba(220,200,255,.7);">
@@ -3286,6 +3293,26 @@ Lignes lumineuses colorées par ratio fréquentiel sacré.
       <span style="font-size:.7rem;color:rgba(220,200,255,.6);min-width:52px;" class="canva-text">Volume</span>
       <input type="range" id="fm-vol" min="0" max="1" step="0.01" value="0.32" style="flex:1;color:#D2B8FF;" oninput="setFullMoonVol(this.value)" class="canva-input">
       <span id="fm-vol-v" style="font-size:.68rem;color:rgba(220,200,255,.7);min-width:34px;text-align:right;">32%</span>
+    </div>
+
+    <!-- #236 : durée, écart stéréo, arpège, réverbe dédiée -->
+    <div style="display:flex;align-items:center;gap:.4rem;margin-top:.4rem;">
+      <span style="font-size:.7rem;color:rgba(220,200,255,.6);min-width:52px;" class="canva-text">Durée</span>
+      <input type="range" id="fm-duration" min="0.3" max="2.5" step="0.1" value="1.0" style="flex:1;color:#D2B8FF;" oninput="setFullMoonDuration(this.value)" class="canva-input">
+      <span id="fm-duration-v" style="font-size:.68rem;color:rgba(220,200,255,.7);min-width:34px;text-align:right;">1.0×</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:.4rem;margin-top:.3rem;">
+      <span style="font-size:.7rem;color:rgba(220,200,255,.6);min-width:52px;" class="canva-text">Écart stéréo</span>
+      <input type="range" id="fm-stereo" min="0" max="1" step="0.05" value="0.35" style="flex:1;color:#D2B8FF;" oninput="setFullMoonStereoSpread(this.value)" class="canva-input">
+      <span id="fm-stereo-v" style="font-size:.68rem;color:rgba(220,200,255,.7);min-width:34px;text-align:right;">35%</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:.8rem;margin-top:.4rem;font-size:.68rem;color:rgba(220,200,255,.7);">
+      <label style="display:flex;align-items:center;gap:.3rem;cursor:pointer;">
+        <input type="checkbox" id="fm-arpeggio-on" onchange="setFullMoonArpeggio(this.checked)"> Arpège
+      </label>
+      <label style="display:flex;align-items:center;gap:.3rem;cursor:pointer;">
+        <input type="checkbox" id="fm-reverb-on" checked onchange="setFullMoonReverb(this.checked)"> Réverbe
+      </label>
     </div>
 
     <!-- #223 : reprise automatique à intervalle aléatoire (10-60s) -->
@@ -3697,9 +3724,20 @@ function calcPFreq(i) {
   if (i === MASTER_IDX) return Math.min(F_MAX, masterFreq);
   return Math.max(F_MIN, Math.min(F_MAX, masterFreq * RATIO_OPTS[p.ri].r * Math.min(N_MAX, p.n)));
 }
+// #241 : "contrôle binaural 100%" — près d'une borne (F_MIN/F_MAX), le
+// clamp pouvait saturer Ida À LA MÊME fréquence que Pingala (ex : Pingala
+// déjà au plafond via un ratio large type octave + maître haut — delta
+// RÉDUIT À 0, donc plus aucun battement binaural pour cette paire). On
+// bascule la direction du delta VERS L'INTÉRIEUR de la plage dès que la
+// direction naturelle sortirait — garantit un écart réel tant que la
+// plage (F_MIN..F_MAX, 421Hz) reste large devant le delta (≤~7Hz en
+// tirage, jusqu'à 72Hz en saisie manuelle extrême).
 function calcIFreq(i) {
   const { ida } = PAIRS[i];
-  return Math.max(F_MIN, Math.min(F_MAX, calcPFreq(i) + ida.polarity * ida.delta));
+  const pf = calcPFreq(i);
+  let iff = pf + ida.polarity * ida.delta;
+  if (iff > F_MAX || iff < F_MIN) iff = pf - ida.polarity * ida.delta;
+  return Math.max(F_MIN, Math.min(F_MAX, iff));
 }
 function safeF(f)    { return Math.max(32, Math.min(460, f)); }
 
@@ -6490,18 +6528,45 @@ function setSubDroneVol(v) {
 // Même patron que SUBDRONE_STATE juste au-dessus : bus parallèle vers
 // masterGain (traverse donc la même chaîne FX/compression que le reste),
 // démarré/arrêté avec le flux, retiné en même temps que _retuneSubDrone().
-const VOICE_FORMANTS = {
-  male:   { f: [730, 1090, 2440], a: [1, 0.35, 0.18], q: [10, 12, 14] },
-  female: { f: [850, 1220, 2810], a: [1, 0.35, 0.18], q: [10, 12, 14] },
+// #238 : 2e voyelle "Ou/Oum" (fermée, formants bas — Peterson & Barney /u/)
+// à côté de l'"Ah" d'origine (ouverte) — retour terrain explicite, pour un
+// chœur plus enveloppant/moins "parlé" quand on la choisit.
+const VOICE_FORMANTS_BY_VOWEL = {
+  ah: {
+    male:   { f: [730, 1090, 2440], a: [1, 0.35, 0.18], q: [10, 12, 14] },
+    female: { f: [850, 1220, 2810], a: [1, 0.35, 0.18], q: [10, 12, 14] },
+  },
+  ou: {
+    male:   { f: [300, 870, 2240], a: [1, 0.30, 0.15], q: [10, 12, 14] },
+    female: { f: [370, 950, 2670], a: [1, 0.30, 0.15], q: [10, 12, 14] },
+  },
 };
-// #210 : pupitre de 3 voix par genre (détune en cents + léger écartement
+// #210 : pupitre de N voix par genre (détune en cents + léger écartement
 // stéréo) — le "chorus" qui donne un vrai effet de chœur plutôt qu'un
-// soliste unique, même mécanisme que le "supersaw" classique.
-const VOICE_UNISON_CENTS = [-9, 0, 9];
-const VOICE_UNISON_PAN = [-0.35, 0, 0.35];
-const VOICE_STATE = { male: false, female: false, vol: 0.14, swell: 14 };
+// soliste unique, même mécanisme que le "supersaw" classique. #239 :
+// N réglable (1 à 5, VOICE_STATE.voices) au lieu de 3 fixe — généré par
+// _voiceUnisonSpread() ci-dessous (donne exactement [-9,0,9]/[-.35,0,.35]
+// pour n=3, comportement par défaut inchangé).
+function _voiceUnisonSpread(n) {
+  n = Math.max(1, Math.min(5, n | 0));
+  if (n === 1) return { cents: [0], pan: [0] };
+  const maxCents = 9, maxPan = 0.35;
+  const cents = [], pan = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    cents.push(-maxCents + 2 * maxCents * t);
+    pan.push(-maxPan + 2 * maxPan * t);
+  }
+  return { cents, pan };
+}
+// #240 : 2e voix optionnelle en harmonie (quinte/octave), DÉSACTIVÉE par
+// défaut — la voix principale reste strictement verrouillée sur masterFreq,
+// jamais transposée (choix assumé #208/#210, inchangé). harmonyRatio : 1.5
+// (quinte juste) ou 2 (octave).
+const VOICE_STATE = { male: false, female: false, vol: 0.14, swell: 14, vowel: 'ah', voices: 3,
+  harmonyOn: false, harmonyRatio: 1.5 };
 let _voiceBus = null, _voiceVolGain = null, _voiceSwellLFO = null, _voiceSwellDepth = null;
-let _voiceM = null, _voiceF = null;
+let _voiceM = null, _voiceF = null, _voiceMH = null, _voiceFH = null;
 let _voiceConvolver = null, _voiceDry = null, _voiceRevSend = null, _voiceRevWet = null;
 
 // #210 : IR synthétique (bruit filtré à décroissance exponentielle,
@@ -6552,14 +6617,19 @@ function _ensureVoiceBus() {
   _voiceSwellLFO.connect(_voiceSwellDepth); _voiceSwellDepth.connect(_voiceVolGain.gain);
   _voiceSwellLFO.start();
 }
-function _buildVoiceChain(type) {
-  const c = audioCtx(), ff = VOICE_FORMANTS[type];
-  const oscSum = c.createGain(); oscSum.gain.value = 1 / VOICE_UNISON_CENTS.length;
+// #240 : freqMul (1 par défaut, harmonyRatio pour la voix d'harmonie
+// optionnelle) — multiplie masterFreq à la construction ET à chaque
+// retune (_retuneVoice), jamais touché pour la voix principale.
+function _buildVoiceChain(type, freqMul) {
+  freqMul = freqMul || 1;
+  const c = audioCtx(), ff = VOICE_FORMANTS_BY_VOWEL[VOICE_STATE.vowel] ? VOICE_FORMANTS_BY_VOWEL[VOICE_STATE.vowel][type] : VOICE_FORMANTS_BY_VOWEL.ah[type];
+  const { cents: unisonCents, pan: unisonPan } = _voiceUnisonSpread(VOICE_STATE.voices);
+  const oscSum = c.createGain(); oscSum.gain.value = 1 / unisonCents.length;
   const pans = [];
-  const oscs = VOICE_UNISON_CENTS.map((cents, i) => {
+  const oscs = unisonCents.map((cents, i) => {
     const osc = c.createOscillator(); osc.type = 'sawtooth';
-    osc.frequency.value = masterFreq; osc.detune.value = cents;
-    const pan = c.createStereoPanner(); pan.pan.value = VOICE_UNISON_PAN[i];
+    osc.frequency.value = masterFreq * freqMul; osc.detune.value = cents;
+    const pan = c.createStereoPanner(); pan.pan.value = unisonPan[i];
     osc.connect(pan); pan.connect(oscSum);
     pans.push(pan);
     osc.start();
@@ -6570,7 +6640,7 @@ function _buildVoiceChain(type) {
   // mécanique).
   const vibLFO = c.createOscillator(); vibLFO.type = 'sine';
   vibLFO.frequency.value = type === 'male' ? 5.1 : 5.7;
-  const vibDepth = c.createGain(); vibDepth.gain.value = masterFreq * 0.004;
+  const vibDepth = c.createGain(); vibDepth.gain.value = masterFreq * freqMul * 0.004;
   vibLFO.connect(vibDepth); oscs.forEach(o => vibDepth.connect(o.frequency));
   vibLFO.start();
   const sum = c.createGain(); sum.gain.value = 1;
@@ -6582,7 +6652,7 @@ function _buildVoiceChain(type) {
   });
   const gain = c.createGain(); gain.gain.value = 0; // monte en douceur, cf. appelant
   sum.connect(gain); gain.connect(_voiceBus);
-  return { oscs, pans, oscSum, vibLFO, vibDepth, formants, sum, gain };
+  return { oscs, pans, oscSum, vibLFO, vibDepth, formants, sum, gain, freqMul };
 }
 function _stopVoiceChain(v) {
   if (!v) return;
@@ -6601,6 +6671,8 @@ function _stopVoiceChain(v) {
 function _stopVoiceEngine() {
   _stopVoiceChain(_voiceM); _voiceM = null;
   _stopVoiceChain(_voiceF); _voiceF = null;
+  _stopVoiceChain(_voiceMH); _voiceMH = null;
+  _stopVoiceChain(_voiceFH); _voiceFH = null;
   if (_voiceSwellLFO) { try { _voiceSwellLFO.stop(); _voiceSwellLFO.disconnect(); } catch(e) {} }
   try { _voiceSwellDepth && _voiceSwellDepth.disconnect(); } catch(e) {}
   try { _voiceVolGain && _voiceVolGain.disconnect(); } catch(e) {}
@@ -6612,6 +6684,23 @@ function _stopVoiceEngine() {
   _voiceSwellLFO = _voiceSwellDepth = _voiceVolGain = _voiceBus = null;
   _voiceConvolver = _voiceDry = _voiceRevSend = _voiceRevWet = null;
 }
+// #240 : construit/arrête les voix d'harmonie (quinte/octave) en miroir des
+// voix principales actives, seulement si VOICE_STATE.harmonyOn.
+function _syncVoiceHarmony() {
+  if (!flowing) return;
+  if (VOICE_STATE.harmonyOn && VOICE_STATE.male && !_voiceMH) {
+    _voiceMH = _buildVoiceChain('male', VOICE_STATE.harmonyRatio);
+    _voiceMH.gain.gain.setTargetAtTime(1, aNow(), 1.8);
+  } else if ((!VOICE_STATE.harmonyOn || !VOICE_STATE.male) && _voiceMH) {
+    _stopVoiceChain(_voiceMH); _voiceMH = null;
+  }
+  if (VOICE_STATE.harmonyOn && VOICE_STATE.female && !_voiceFH) {
+    _voiceFH = _buildVoiceChain('female', VOICE_STATE.harmonyRatio);
+    _voiceFH.gain.gain.setTargetAtTime(1, aNow(), 1.8);
+  } else if ((!VOICE_STATE.harmonyOn || !VOICE_STATE.female) && _voiceFH) {
+    _stopVoiceChain(_voiceFH); _voiceFH = null;
+  }
+}
 function _startVoiceEngine() {
   if (!masterGain || (!VOICE_STATE.male && !VOICE_STATE.female)) return;
   _ensureVoiceBus();
@@ -6619,10 +6708,13 @@ function _startVoiceEngine() {
   if (VOICE_STATE.female && !_voiceF) _voiceF = _buildVoiceChain('female');
   if (_voiceM) _voiceM.gain.gain.setTargetAtTime(1, aNow(), 1.8);
   if (_voiceF) _voiceF.gain.gain.setTargetAtTime(1, aNow(), 1.8);
+  _syncVoiceHarmony();
 }
 function _retuneVoice() {
   if (_voiceM) _voiceM.oscs.forEach(o => o.frequency.setTargetAtTime(masterFreq, aNow(), 0.3));
   if (_voiceF) _voiceF.oscs.forEach(o => o.frequency.setTargetAtTime(masterFreq, aNow(), 0.3));
+  if (_voiceMH) _voiceMH.oscs.forEach(o => o.frequency.setTargetAtTime(masterFreq * _voiceMH.freqMul, aNow(), 0.3));
+  if (_voiceFH) _voiceFH.oscs.forEach(o => o.frequency.setTargetAtTime(masterFreq * _voiceFH.freqMul, aNow(), 0.3));
 }
 function setVoice(which, v) {
   v = !!v;
@@ -6644,6 +6736,7 @@ function setVoice(which, v) {
         setTimeout(() => { if (!VOICE_STATE.male && !VOICE_STATE.female) _stopVoiceEngine(); }, 950);
       }
     }
+    _syncVoiceHarmony(); // #240
   }
   saveState();
 }
@@ -6652,6 +6745,49 @@ function setVoiceVol(v) {
   if (_voiceVolGain) _voiceVolGain.gain.setTargetAtTime(VOICE_STATE.vol, aNow(), 0.3);
   if (_voiceSwellDepth) _voiceSwellDepth.gain.setTargetAtTime(VOICE_STATE.vol * 0.5, aNow(), 0.3);
   const el = document.getElementById('sv-voice-vol'); if (el) el.textContent = Math.round(VOICE_STATE.vol * 100) + '%';
+  saveState();
+}
+// Rebuild complet des voix actives — nécessaire pour voyelle/richesse,
+// la table de formants et le nombre d'oscillateurs du pupitre sont figés
+// à la construction de chaque _buildVoiceChain, jamais retunables en direct.
+function _rebuildActiveVoiceChains() {
+  if (!flowing) return;
+  const hadM = !!_voiceM, hadF = !!_voiceF;
+  _stopVoiceChain(_voiceM); _voiceM = null;
+  _stopVoiceChain(_voiceF); _voiceF = null;
+  _stopVoiceChain(_voiceMH); _voiceMH = null;
+  _stopVoiceChain(_voiceFH); _voiceFH = null;
+  if (hadM) { _voiceM = _buildVoiceChain('male'); _voiceM.gain.gain.setTargetAtTime(1, aNow(), 0.6); }
+  if (hadF) { _voiceF = _buildVoiceChain('female'); _voiceF.gain.gain.setTargetAtTime(1, aNow(), 0.6); }
+  _syncVoiceHarmony();
+}
+function setVoiceVowel(vowel) {
+  if (!VOICE_FORMANTS_BY_VOWEL[vowel]) return;
+  const changed = VOICE_STATE.vowel !== vowel;
+  VOICE_STATE.vowel = vowel;
+  document.querySelectorAll('.voice-vowel-btn').forEach(b => b.classList.toggle('active', b.dataset.vowel === vowel));
+  if (changed) _rebuildActiveVoiceChains();
+  saveState();
+}
+function setVoiceCount(v) {
+  VOICE_STATE.voices = Math.max(1, Math.min(5, parseInt(v, 10) || 3));
+  const el = document.getElementById('sv-voice-count'); if (el) el.textContent = VOICE_STATE.voices;
+  _rebuildActiveVoiceChains();
+  saveState();
+}
+function setVoiceHarmony(v) {
+  VOICE_STATE.harmonyOn = !!v;
+  const ck = document.getElementById('ck-voice-harmony'); if (ck) ck.checked = VOICE_STATE.harmonyOn;
+  const row = document.getElementById('voice-harmony-ratio-row'); if (row) row.style.display = VOICE_STATE.harmonyOn ? 'flex' : 'none';
+  _syncVoiceHarmony();
+  saveState();
+}
+function setVoiceHarmonyRatio(v) {
+  const r = parseFloat(v);
+  if (r !== 1.5 && r !== 2) return;
+  VOICE_STATE.harmonyRatio = r;
+  document.querySelectorAll('.voice-harmony-ratio-btn').forEach(b => b.classList.toggle('active', parseFloat(b.dataset.ratio) === r));
+  if (_voiceMH || _voiceFH) _rebuildActiveVoiceChains(); // nouveau ratio : reconstruit avec le bon freqMul
   saveState();
 }
 function setVoiceSwell(v) {
@@ -6690,11 +6826,16 @@ const FULLMOON_INTERVALS = [
 // bien plus riche/inharmonique). autoRandom : reprise automatique du bol
 // à intervalle aléatoire (autoMinS–autoMaxS secondes) tant que le flux
 // tourne, pour "accompagner le jeu" sans dépendre uniquement des tirages.
-const FULLMOON_STATE = { on: false, intervals: ['1'], strike: 'frappee', type: 'cristal', vol: 0.32, noteHz: null,
+// #236 : taille (size), durée (durationScale), écart stéréo (stereoSpread),
+// arpège et réverbe dédiée ajoutés — dernière passe qualité/cohérence du
+// mode aléatoire, retour terrain (liste de 9 améliorations bol+voix).
+const FULLMOON_STATE = { on: false, intervals: ['1'], strike: 'frappee', type: 'cristal', size: 'moyen',
+  vol: 0.32, noteHz: null, durationScale: 1.0, stereoSpread: 0.35, arpeggio: false, reverbOn: true,
   autoRandom: false, autoMinS: 10, autoMaxS: 60 };
 let _fmBus = null;
 let _fmVoices = {}; // key d'intervalle -> voix en cours (mode frottée uniquement)
 let _fmAutoTimer = null;
+let _fmRevConvolver = null, _fmDry = null, _fmRevSend = null, _fmRevWet = null;
 
 // #224 : retour terrain "on n'entend pas le bowl, augmente le son +20%" —
 // le bol sort sur son propre bus (ensureSampleFX), jamais affecté par
@@ -6708,12 +6849,31 @@ const FULLMOON_GAIN_SCALE = 1.2;
 function _fmFund() { return FULLMOON_STATE.noteHz || masterFreq; }
 function _fmActiveIntervals() { return FULLMOON_INTERVALS.filter(iv => FULLMOON_STATE.intervals.includes(iv.key)); }
 
+// #236 : réverbe dédiée au bol — INDÉPENDANTE de la réverbe partagée du
+// rack Samples (ensureSampleFX().rev, à 0 par défaut) pour ne jamais
+// affecter les vrais samples de l'utilisateur. IR synthétique courte (pas
+// de fichier audio, même technique que _makeSyntheticVoiceIR/_makeIR déjà
+// en place), allumée par défaut à un niveau discret ("toujours un peu de
+// queue", retour terrain).
 function _ensureFullMoonBus() {
   if (_fmBus) return _fmBus;
   const c = audioCtx();
   _fmBus = c.createGain(); _fmBus.gain.value = FULLMOON_STATE.vol * FULLMOON_GAIN_SCALE;
-  _fmBus.connect(ensureSampleFX().in);
+  const fxIn = ensureSampleFX().in;
+  _fmDry = c.createGain(); _fmDry.gain.value = 1;
+  _fmRevConvolver = c.createConvolver();
+  try { _fmRevConvolver.buffer = (typeof _makeIR === 'function') ? _makeIR(2.6, 0.02) : null; } catch(e) {}
+  _fmRevSend = c.createGain(); _fmRevSend.gain.value = FULLMOON_STATE.reverbOn ? 0.28 : 0;
+  _fmRevWet  = c.createGain(); _fmRevWet.gain.value = 1;
+  _fmBus.connect(_fmDry); _fmDry.connect(fxIn);
+  _fmBus.connect(_fmRevSend); _fmRevSend.connect(_fmRevConvolver); _fmRevConvolver.connect(_fmRevWet); _fmRevWet.connect(fxIn);
   return _fmBus;
+}
+function setFullMoonReverb(v) {
+  FULLMOON_STATE.reverbOn = !!v;
+  const ck = document.getElementById('fm-reverb-on'); if (ck) ck.checked = FULLMOON_STATE.reverbOn;
+  if (_fmRevSend) _fmRevSend.gain.setTargetAtTime(FULLMOON_STATE.reverbOn ? 0.28 : 0, aNow(), 0.4);
+  saveState();
 }
 
 // Deux profils de partiels :
@@ -6732,44 +6892,79 @@ const FULLMOON_PARTIALS_BY_TYPE = {
   cristal:  [ { r: 1, a: 1 }, { r: 2.0,  a: 0.30 }, { r: 2.76, a: 0.14 } ],
   '7metaux':[ { r: 1, a: 1 }, { r: 2.47, a: 0.55 }, { r: 3.86, a: 0.32 }, { r: 5.12, a: 0.18 } ],
 };
-function _fmBuildVoice(hz) {
+// #236 : taille du bol — ne change PAS la fondamentale (toujours calée sur
+// masterFreq, comportement déjà demandé) mais son timbre/sa durée : petit
+// = plus brillant (harmoniques hautes plus présentes) et plus court ;
+// grand = plus sourd/dominé par la fondamentale et beaucoup plus long —
+// cohérent avec de vrais bols (un grand bol sonne plus bas ET plus
+// longtemps). durMul s'applique à TOUS les temps de décroissance/montée.
+const FULLMOON_SIZE_PRESETS = {
+  petit: { ampTilt: 1.35, durMul: 0.65 },
+  moyen: { ampTilt: 1.0,  durMul: 1.0  },
+  grand: { ampTilt: 0.72, durMul: 1.6  },
+};
+function _fmDurMul() {
+  const sp = FULLMOON_SIZE_PRESETS[FULLMOON_STATE.size] || FULLMOON_SIZE_PRESETS.moyen;
+  return Math.max(0.3, FULLMOON_STATE.durationScale) * sp.durMul;
+}
+// Répartition stéréo des bols du set — un bol par intervalle actif,
+// écartés symétriquement sur ±stereoSpread (même principe que le chœur de
+// la Voix, VOICE_UNISON_PAN). n=1 → centré, inchangé.
+function _fmPanFor(n, k) {
+  if (n <= 1) return 0;
+  const spread = Math.max(0, Math.min(1, FULLMOON_STATE.stereoSpread));
+  return -spread + (2 * spread) * (k / (n - 1));
+}
+function _fmBuildVoice(hz, pan) {
   const c = audioCtx();
   const g = c.createGain(); g.gain.value = 0;
+  let out = g;
+  if (pan) {
+    const panner = c.createStereoPanner(); panner.pan.value = Math.max(-1, Math.min(1, pan));
+    g.connect(panner);
+    out = panner;
+  }
   const oscs = [];
+  const sizePreset = FULLMOON_SIZE_PRESETS[FULLMOON_STATE.size] || FULLMOON_SIZE_PRESETS.moyen;
   const partials = FULLMOON_PARTIALS_BY_TYPE[FULLMOON_STATE.type] || FULLMOON_PARTIALS_BY_TYPE.cristal;
-  partials.forEach(p => {
+  partials.forEach((p, pi) => {
+    const amp = pi === 0 ? p.a : p.a * sizePreset.ampTilt; // fondamentale jamais retouchée par la taille
     [-1, 1].forEach(sign => {
       const o = c.createOscillator(); o.type = 'sine';
       o.frequency.value = Math.max(16, hz * p.r);
       o.detune.value = sign * 3.5;
-      const pg = c.createGain(); pg.gain.value = p.a * 0.5;
+      const pg = c.createGain(); pg.gain.value = amp * 0.5;
       o.connect(pg); pg.connect(g);
       o.start();
       oscs.push({ o, ratio: p.r });
     });
   });
-  return { oscs, g };
+  return { oscs, g, out };
 }
 
 // Frappée : un coup = une nouvelle enveloppe par intervalle actif (attaque
 // douce du maillet ~70ms puis décroissance exponentielle très longue —
-// le cristal sonne bien plus longtemps qu'un métal).
+// le cristal sonne bien plus longtemps qu'un métal). #236 : durée (taille
+// + réglage utilisateur) et arpège (léger décalage entre intervalles au
+// lieu d'un coup unique simultané) + pan stéréo par intervalle.
 function _fmStrike() {
   if (!FULLMOON_STATE.on || !flowing) return;
   const bus = _ensureFullMoonBus();
   const active = _fmActiveIntervals(); if (!active.length) return;
-  const fund = _fmFund(), now = aNow();
+  const fund = _fmFund(), now = aNow(), durMul = _fmDurMul();
   const perVoice = 1 / active.length;
-  active.forEach(iv => {
-    const v = _fmBuildVoice(fund * iv.r);
-    v.g.connect(bus);
-    v.g.gain.cancelScheduledValues(now);
-    v.g.gain.setValueAtTime(0, now);
-    v.g.gain.linearRampToValueAtTime(perVoice, now + 0.07);
-    v.g.gain.setTargetAtTime(0, now + 0.07, 4.5);
-    const stopAt = now + 16;
+  active.forEach((iv, k) => {
+    const pan = _fmPanFor(active.length, k);
+    const v = _fmBuildVoice(fund * iv.r, pan);
+    v.out.connect(bus);
+    const t0 = now + (FULLMOON_STATE.arpeggio ? k * 0.09 : 0);
+    v.g.gain.cancelScheduledValues(t0);
+    v.g.gain.setValueAtTime(0, t0);
+    v.g.gain.linearRampToValueAtTime(perVoice, t0 + 0.07);
+    v.g.gain.setTargetAtTime(0, t0 + 0.07, 4.5 * durMul);
+    const stopAt = t0 + 16 * durMul;
     v.oscs.forEach(({o}) => { try { o.stop(stopAt); } catch(e) {} });
-    setTimeout(() => { try { v.g.disconnect(); } catch(e) {} }, (stopAt - now + 0.5) * 1000);
+    setTimeout(() => { try { v.g.disconnect(); v.out.disconnect(); } catch(e) {} }, (stopAt - now + 0.5) * 1000);
   });
 }
 
@@ -6781,11 +6976,13 @@ function _fmStartSustain() {
   if (!FULLMOON_STATE.on || FULLMOON_STATE.strike !== 'frottee' || !flowing) return;
   const bus = _ensureFullMoonBus();
   const active = _fmActiveIntervals(); if (!active.length) return;
-  const fund = _fmFund(), perVoice = 1 / active.length;
-  active.forEach(iv => {
-    const v = _fmBuildVoice(fund * iv.r);
-    v.g.connect(bus);
-    v.g.gain.setTargetAtTime(perVoice, aNow(), 2.2);
+  const fund = _fmFund(), perVoice = 1 / active.length, durMul = _fmDurMul();
+  active.forEach((iv, k) => {
+    const pan = _fmPanFor(active.length, k);
+    const v = _fmBuildVoice(fund * iv.r, pan);
+    v.out.connect(bus);
+    const delayMs = FULLMOON_STATE.arpeggio ? k * 180 : 0;
+    setTimeout(() => { try { v.g.gain.setTargetAtTime(perVoice, aNow(), 2.2 * durMul); } catch(e) {} }, delayMs);
     _fmVoices[iv.key] = v;
   });
 }
@@ -6794,8 +6991,8 @@ function _fmStopSustain(fast) {
   Object.keys(_fmVoices).forEach(k => {
     const v = _fmVoices[k];
     v.g.gain.setTargetAtTime(0, now, fast ? 0.4 : 1.8);
-    const oscs = v.oscs, g = v.g;
-    setTimeout(() => { try { oscs.forEach(({o}) => o.stop()); g.disconnect(); } catch(e) {} }, (fast ? 0.6 : 2.4) * 1000);
+    const oscs = v.oscs, g = v.g, out = v.out;
+    setTimeout(() => { try { oscs.forEach(({o}) => o.stop()); g.disconnect(); out.disconnect(); } catch(e) {} }, (fast ? 0.6 : 2.4) * 1000);
   });
   _fmVoices = {};
 }
@@ -6819,11 +7016,24 @@ function _fmRetune() {
 // intervalle aléatoire tiré dans [autoMinS, autoMaxS] secondes, tant que
 // le bol est actif et le flux en cours — rearme à chaque fois, s'arrête
 // proprement si le bol/le flux est coupé entre-temps.
+// #236 : si la Cohérence cardiaque tourne, le délai aléatoire est calé sur
+// un nombre ENTIER de respirations (60/bpm sec chacune) au lieu d'un
+// instant quelconque déconnecté du souffle — le bol reprend pile sur une
+// transition inspire/expire plutôt qu'au milieu d'un cycle.
+function _fmNextDelaySec() {
+  const lo = FULLMOON_STATE.autoMinS, hi = Math.max(lo, FULLMOON_STATE.autoMaxS);
+  const raw = lo + Math.random() * (hi - lo);
+  if (typeof _coh !== 'undefined' && _coh && _coh.running && COHERENCE_STATE.bpm > 0) {
+    const cycle = 60 / COHERENCE_STATE.bpm;
+    const cycles = Math.max(1, Math.round(raw / cycle));
+    return Math.max(lo, Math.min(hi, cycles * cycle));
+  }
+  return raw;
+}
 function _fmScheduleAuto() {
   clearTimeout(_fmAutoTimer); _fmAutoTimer = null;
   if (!FULLMOON_STATE.on || !FULLMOON_STATE.autoRandom || !flowing) return;
-  const lo = FULLMOON_STATE.autoMinS, hi = Math.max(lo, FULLMOON_STATE.autoMaxS);
-  const delayS = lo + Math.random() * (hi - lo);
+  const delayS = _fmNextDelaySec();
   _fmAutoTimer = setTimeout(() => {
     if (!FULLMOON_STATE.on || !FULLMOON_STATE.autoRandom || !flowing) return;
     if (FULLMOON_STATE.strike === 'frottee') _fmStartSustain(); else _fmStrike();
@@ -6856,12 +7066,51 @@ function _syncFullMoonShortcut() {
   const b = document.getElementById('btn-fullmoon-shortcut');
   if (b) b.classList.toggle('on', FULLMOON_STATE.on);
 }
+// #237 : retour terrain "appui long sur le raccourci bowl ouvre le menu
+// bowl" — tap court = on/off direct (inchangé), appui long = ouvre le
+// panneau Samples et défile jusqu'à la section "Bols — Pleine Lune".
+function _openFullMoonPanel() {
+  if (_openPanel !== 'panSamples') openTab('panSamples');
+  const panel = document.getElementById('fm-panel');
+  if (panel) setTimeout(() => { try { panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(e) {} }, 60);
+}
+function _bindFullMoonShortcut() {
+  const btn = document.getElementById('btn-fullmoon-shortcut');
+  if (btn && !btn._dockBound) {
+    _bindTapHold(btn, () => setFullMoonOn(!FULLMOON_STATE.on), () => _openFullMoonPanel(), 480);
+    btn._dockBound = true;
+  }
+}
 function setFullMoonType(type) {
   if (type !== 'cristal' && type !== '7metaux') return;
   const changed = FULLMOON_STATE.type !== type;
   FULLMOON_STATE.type = type;
   document.querySelectorAll('.fm-type-btn').forEach(b => b.classList.toggle('active', b.dataset.type === type));
   if (flowing && changed) { _fmStopSustain(true); if (FULLMOON_STATE.on) { if (FULLMOON_STATE.strike === 'frottee') _fmStartSustain(); else _fmStrike(); } }
+  saveState();
+}
+function setFullMoonSize(size) {
+  if (!FULLMOON_SIZE_PRESETS[size]) return;
+  const changed = FULLMOON_STATE.size !== size;
+  FULLMOON_STATE.size = size;
+  document.querySelectorAll('.fm-size-btn').forEach(b => b.classList.toggle('active', b.dataset.size === size));
+  if (flowing && changed) { _fmStopSustain(true); if (FULLMOON_STATE.on) { if (FULLMOON_STATE.strike === 'frottee') _fmStartSustain(); else _fmStrike(); } }
+  saveState();
+}
+function setFullMoonDuration(v) {
+  FULLMOON_STATE.durationScale = Math.max(0.3, Math.min(2.5, parseFloat(v)));
+  const el = document.getElementById('fm-duration-v'); if (el) el.textContent = FULLMOON_STATE.durationScale.toFixed(1) + '×';
+  saveState();
+}
+function setFullMoonStereoSpread(v) {
+  FULLMOON_STATE.stereoSpread = Math.max(0, Math.min(1, parseFloat(v)));
+  const el = document.getElementById('fm-stereo-v'); if (el) el.textContent = Math.round(FULLMOON_STATE.stereoSpread * 100) + '%';
+  // S'applique au prochain coup/montée (les voix déjà posées gardent leur pan) ; rien à retuner en direct.
+  saveState();
+}
+function setFullMoonArpeggio(v) {
+  FULLMOON_STATE.arpeggio = !!v;
+  const ck = document.getElementById('fm-arpeggio-on'); if (ck) ck.checked = FULLMOON_STATE.arpeggio;
   saveState();
 }
 function setFullMoonAutoRandom(v) {
@@ -6951,7 +7200,14 @@ function _fmSyncUI() {
   const volV = document.getElementById('fm-vol-v'); if (volV) volV.textContent = Math.round(FULLMOON_STATE.vol * 100) + '%';
   document.querySelectorAll('.fm-strike-btn').forEach(b => b.classList.toggle('active', b.dataset.strike === FULLMOON_STATE.strike));
   document.querySelectorAll('.fm-type-btn').forEach(b => b.classList.toggle('active', b.dataset.type === FULLMOON_STATE.type));
+  document.querySelectorAll('.fm-size-btn').forEach(b => b.classList.toggle('active', b.dataset.size === FULLMOON_STATE.size));
   document.querySelectorAll('.fm-int-btn').forEach(b => b.classList.toggle('active', FULLMOON_STATE.intervals.includes(b.dataset.key)));
+  const dur = document.getElementById('fm-duration'); if (dur) dur.value = FULLMOON_STATE.durationScale;
+  const durV = document.getElementById('fm-duration-v'); if (durV) durV.textContent = FULLMOON_STATE.durationScale.toFixed(1) + '×';
+  const stereo = document.getElementById('fm-stereo'); if (stereo) stereo.value = FULLMOON_STATE.stereoSpread;
+  const stereoV = document.getElementById('fm-stereo-v'); if (stereoV) stereoV.textContent = Math.round(FULLMOON_STATE.stereoSpread * 100) + '%';
+  const arpCk = document.getElementById('fm-arpeggio-on'); if (arpCk) arpCk.checked = FULLMOON_STATE.arpeggio;
+  const revCk = document.getElementById('fm-reverb-on'); if (revCk) revCk.checked = FULLMOON_STATE.reverbOn;
   const autoCk = document.getElementById('fm-auto-on'); if (autoCk) autoCk.checked = FULLMOON_STATE.autoRandom;
   const autoRow = document.getElementById('fm-auto-range-row'); if (autoRow) autoRow.style.display = FULLMOON_STATE.autoRandom ? 'flex' : 'none';
   _fmSyncAutoUI();
@@ -10591,6 +10847,28 @@ function buildMasterFXHTML() {
           ${iq("Durée d'un cycle de respiration du volume de la voix (gonfle/dégonfle doucement, sans jamais couper le son) — plus la valeur est grande, plus le souffle est lent.")}
           <input type="range" class="fx-slider" min="6" max="30" step="1" value="14" oninput="setVoiceSwell(this.value)">
           <span class="fx-val-disp" id="sv-voice-swell">14s</span></div>
+        <!-- #238/#239/#240 : voyelle, richesse du chœur, harmonie optionnelle -->
+        <div class="fx-row" style="justify-content:space-between;align-items:center;">
+          <span class="fx-label">Voyelle${iq("Ah (ouverte, défaut) ou Ou/Oum (fermée, formants plus bas) — un chœur plus enveloppant, moins « parlé ».")}</span>
+          <div class="filt-mode-row" style="flex:0 0 auto;width:140px;">
+            <button class="filt-mode-btn voice-vowel-btn" data-vowel="ah" onclick="setVoiceVowel('ah')">Ah</button>
+            <button class="filt-mode-btn voice-vowel-btn" data-vowel="ou" onclick="setVoiceVowel('ou')">Ou/Oum</button>
+          </div>
+        </div>
+        <div class="fxq-row"><span class="fxq-lbl">Richesse du chœur</span>
+          ${iq("Nombre de voix légèrement désaccordées par pupitre (1 = soliste discret, 5 = grand chœur). 3 = défaut d'origine.")}
+          <input type="range" class="fx-slider" min="1" max="5" step="1" value="3" oninput="setVoiceCount(this.value)">
+          <span class="fx-val-disp" id="sv-voice-count">3</span></div>
+        <div class="fx-row" style="justify-content:space-between;align-items:center;">
+          <span class="fx-label">2e voix en harmonie${iq("Désactivé par défaut — la voix principale reste toujours verrouillée sur la fréquence maître. Ajoute une 2e voix transposée (quinte ou octave) pour qui veut un vrai chœur à plusieurs hauteurs.")}</span>
+          <label class="fx-toggle"><input type="checkbox" id="ck-voice-harmony" onchange="setVoiceHarmony(this.checked)"><span class="fx-tog-track"></span></label>
+        </div>
+        <div id="voice-harmony-ratio-row" style="display:none;align-items:center;gap:.4rem;margin:.2rem 0 .3rem;">
+          <div class="filt-mode-row" style="flex:1;">
+            <button class="filt-mode-btn voice-harmony-ratio-btn" data-ratio="1.5" onclick="setVoiceHarmonyRatio('1.5')">Quinte</button>
+            <button class="filt-mode-btn voice-harmony-ratio-btn" data-ratio="2" onclick="setVoiceHarmonyRatio('2')">Octave</button>
+          </div>
+        </div>
         <!-- #181b/#182/#198 : mode "Egocha Sage" — plus aucune fréquence
              fixe (l'ancrage 432Hz + couche 360Hz ont été retirés), et plus
              de souffle (texture de bruit filtré retirée à son tour) : ne
@@ -11401,6 +11679,10 @@ function loadState() {
       if (typeof s.voice.female==='boolean') VOICE_STATE.female = s.voice.female;
       if (typeof s.voice.vol==='number' && s.voice.vol>=0 && s.voice.vol<=0.4) VOICE_STATE.vol = s.voice.vol;
       if (typeof s.voice.swell==='number' && s.voice.swell>=6 && s.voice.swell<=30) VOICE_STATE.swell = s.voice.swell;
+      if (s.voice.vowel==='ah' || s.voice.vowel==='ou') VOICE_STATE.vowel = s.voice.vowel;
+      if (typeof s.voice.voices==='number' && s.voice.voices>=1 && s.voice.voices<=5) VOICE_STATE.voices = s.voice.voices;
+      if (typeof s.voice.harmonyOn==='boolean') VOICE_STATE.harmonyOn = s.voice.harmonyOn;
+      if (s.voice.harmonyRatio===1.5 || s.voice.harmonyRatio===2) VOICE_STATE.harmonyRatio = s.voice.harmonyRatio;
     }
     if (s.fullMoon && typeof s.fullMoon==='object') { // #222
       if (typeof s.fullMoon.on==='boolean') FULLMOON_STATE.on = s.fullMoon.on;
@@ -11415,6 +11697,11 @@ function loadState() {
       if (typeof s.fullMoon.autoRandom==='boolean') FULLMOON_STATE.autoRandom = s.fullMoon.autoRandom;
       if (typeof s.fullMoon.autoMinS==='number' && s.fullMoon.autoMinS>=10 && s.fullMoon.autoMinS<=60) FULLMOON_STATE.autoMinS = s.fullMoon.autoMinS;
       if (typeof s.fullMoon.autoMaxS==='number' && s.fullMoon.autoMaxS>=10 && s.fullMoon.autoMaxS<=60) FULLMOON_STATE.autoMaxS = s.fullMoon.autoMaxS;
+      if (s.fullMoon.size==='petit' || s.fullMoon.size==='moyen' || s.fullMoon.size==='grand') FULLMOON_STATE.size = s.fullMoon.size;
+      if (typeof s.fullMoon.durationScale==='number' && s.fullMoon.durationScale>=0.3 && s.fullMoon.durationScale<=2.5) FULLMOON_STATE.durationScale = s.fullMoon.durationScale;
+      if (typeof s.fullMoon.stereoSpread==='number' && s.fullMoon.stereoSpread>=0 && s.fullMoon.stereoSpread<=1) FULLMOON_STATE.stereoSpread = s.fullMoon.stereoSpread;
+      if (typeof s.fullMoon.arpeggio==='boolean') FULLMOON_STATE.arpeggio = s.fullMoon.arpeggio;
+      if (typeof s.fullMoon.reverbOn==='boolean') FULLMOON_STATE.reverbOn = s.fullMoon.reverbOn;
     }
     if (s.coherence && typeof s.coherence==='object') { // #209
       if (typeof s.coherence.durationMin==='number' && s.coherence.durationMin>=1 && s.coherence.durationMin<=20) COHERENCE_STATE.durationMin = s.coherence.durationMin;
@@ -11481,6 +11768,12 @@ function _syncRandOptsUI() {
   const vvSlider = document.querySelector('input[oninput="setVoiceVol(this.value)"]'); if (vvSlider) vvSlider.value = VOICE_STATE.vol;
   const vsw = document.getElementById('sv-voice-swell'); if (vsw) vsw.textContent = VOICE_STATE.swell + 's';
   const vswSlider = document.querySelector('input[oninput="setVoiceSwell(this.value)"]'); if (vswSlider) vswSlider.value = VOICE_STATE.swell;
+  document.querySelectorAll('.voice-vowel-btn').forEach(b => b.classList.toggle('active', b.dataset.vowel === VOICE_STATE.vowel)); // #238
+  const vcEl = document.getElementById('sv-voice-count'); if (vcEl) vcEl.textContent = VOICE_STATE.voices; // #239
+  const vcSlider = document.querySelector('input[oninput="setVoiceCount(this.value)"]'); if (vcSlider) vcSlider.value = VOICE_STATE.voices;
+  setCk('ck-voice-harmony', VOICE_STATE.harmonyOn); // #240
+  const vhRow = document.getElementById('voice-harmony-ratio-row'); if (vhRow) vhRow.style.display = VOICE_STATE.harmonyOn ? 'flex' : 'none';
+  document.querySelectorAll('.voice-harmony-ratio-btn').forEach(b => b.classList.toggle('active', parseFloat(b.dataset.ratio) === VOICE_STATE.harmonyRatio));
   if (typeof _syncCoherenceUI === 'function') _syncCoherenceUI(); // #209
   setCk('ck-egocha-sage', EGOCHA_SAGE_STATE.on); // #181b
   const egBpmSlider = document.getElementById('egocha-bpm-slider'); if (egBpmSlider) egBpmSlider.value = EGOCHA_SAGE_STATE.bpm; // #198
@@ -12201,6 +12494,7 @@ function init() {
   // #222 : chips d'intervalles du Bol de cristal (panSamples)
   _buildFullMoonIntervalRow();
   _fmSyncUI();
+  _bindFullMoonShortcut(); // #237
 
   // Build vesica spheres
   buildVesicaPairs();
