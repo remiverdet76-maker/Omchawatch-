@@ -6663,28 +6663,41 @@ let _fmBus = null;
 let _fmVoices = {}; // key d'intervalle -> voix en cours (mode frottée uniquement)
 let _fmAutoTimer = null;
 
+// #224 : retour terrain "on n'entend pas le bowl, augmente le son +20%" —
+// le bol sort sur son propre bus (ensureSampleFX), jamais affecté par
+// MASTER_GAIN_SCALE (#214/#215, le boost du moteur binaural principal) :
+// une fois ce dernier relevé, le bol est resté relativement discret dans
+// le mix. +20% appliqué ICI (sous le slider Volume, comme MASTER_GAIN_
+// SCALE pour le moteur principal) plutôt qu'en changeant le défaut de
+// FULLMOON_STATE.vol — un réglage déjà sauvegardé par l'utilisateur reste
+// донc valide et profite aussi du boost.
+const FULLMOON_GAIN_SCALE = 1.2;
 function _fmFund() { return FULLMOON_STATE.noteHz || masterFreq; }
 function _fmActiveIntervals() { return FULLMOON_INTERVALS.filter(iv => FULLMOON_STATE.intervals.includes(iv.key)); }
 
 function _ensureFullMoonBus() {
   if (_fmBus) return _fmBus;
   const c = audioCtx();
-  _fmBus = c.createGain(); _fmBus.gain.value = FULLMOON_STATE.vol;
+  _fmBus = c.createGain(); _fmBus.gain.value = FULLMOON_STATE.vol * FULLMOON_GAIN_SCALE;
   _fmBus.connect(ensureSampleFX().in);
   return _fmBus;
 }
 
 // Deux profils de partiels :
-// - cristal : pur, peu inharmonique (fondamentale dominante + octave
-//   discrète + un soupçon de ~2.76x).
+// - cristal : pur, peu inharmonique (fondamentale dominante + octave +
+//   un soupçon de ~2.76x).
 // - 7metaux : alliage traditionnel (or/argent/mercure/cuivre/fer/étain/
 //   plomb) — bien plus riche en harmoniques réels, même profil mesuré que
 //   le bol tibétain "medium" de Cage de Faraday (projet sœur de cette app).
+// #224 : amplitudes des partiels remontées (retour terrain "on doit
+// entendre correctement les harmoniques et le grain") — la fondamentale
+// seule masquait le reste, le "grain" caractéristique d'un vrai bol tient
+// justement aux harmoniques audibles, pas juste à un sinus pur plus fort.
 // Chaque partiel = 2 sinus très légèrement désaccordés (±3.5 cents) pour
 // un battement doux/vivant, même technique que Cage de Faraday.
 const FULLMOON_PARTIALS_BY_TYPE = {
-  cristal:  [ { r: 1, a: 1 }, { r: 2.0,  a: 0.18 }, { r: 2.76, a: 0.08 } ],
-  '7metaux':[ { r: 1, a: 1 }, { r: 2.47, a: 0.46 }, { r: 3.86, a: 0.24 }, { r: 5.12, a: 0.12 } ],
+  cristal:  [ { r: 1, a: 1 }, { r: 2.0,  a: 0.30 }, { r: 2.76, a: 0.14 } ],
+  '7metaux':[ { r: 1, a: 1 }, { r: 2.47, a: 0.55 }, { r: 3.86, a: 0.32 }, { r: 5.12, a: 0.18 } ],
 };
 function _fmBuildVoice(hz) {
   const c = audioCtx();
@@ -6843,7 +6856,7 @@ function _fmSyncAutoUI() {
 }
 function setFullMoonVol(v) {
   FULLMOON_STATE.vol = Math.max(0, Math.min(1, parseFloat(v)));
-  if (_fmBus) _fmBus.gain.setTargetAtTime(FULLMOON_STATE.vol, aNow(), 0.3);
+  if (_fmBus) _fmBus.gain.setTargetAtTime(FULLMOON_STATE.vol * FULLMOON_GAIN_SCALE, aNow(), 0.3); // #224
   const el = document.getElementById('fm-vol-v'); if (el) el.textContent = Math.round(FULLMOON_STATE.vol * 100) + '%';
   saveState();
 }
@@ -7457,17 +7470,30 @@ FX3D.proj=function(x,y,z){
   const sc=V.zoom*(_gH*0.38),fov=600/(600+z3*240);
   return{sx:_gCx+x2*sc*fov,sy:_gCy+y2*sc*fov,fov,z:z3};
 };
+// #226 : retour terrain "le torus doit être en évolution constante — il
+// doit changer de densité, de volume, etc. — quelque chose qui reste en
+// fond et qui évolue". Densité/volume(expansion)/torsion/écartement
+// dérivent désormais en continu, sans à-coups, autour du réglage de base
+// (sinus à PÉRIODES DIFFÉRENTES pour rester organique — jamais synchrones,
+// donc jamais mécanique/répétitif à l'oreil...à l'œil). this.density/
+// expansion/torsion/spread eux-mêmes ne sont JAMAIS réécrits : ce sont
+// les valeurs de base (curseurs Créateur), seule la géométrie générée ici
+// respire autour d'elles.
 FX3D._build=function(t){
-  const f=this.form,N=Math.max(40,Math.min(340,this.density|0)),E=0.42*this.expansion,pts=[];
+  const liveDensity   = this.density   * (1 + 0.30 * Math.sin(t * (2*Math.PI/55)));
+  const liveExpansion = this.expansion * (1 + 0.15 * Math.sin(t * (2*Math.PI/70) + 1.3));
+  const liveTorsion   = Math.max(0.3, this.torsion * (1 + 0.25 * Math.sin(t * (2*Math.PI/85) + 2.7)));
+  const liveSpread    = Math.max(0.2, this.spread  * (1 + 0.20 * Math.sin(t * (2*Math.PI/63) + 4.1)));
+  const f=this.form,N=Math.max(40,Math.min(340,liveDensity|0)),E=0.42*liveExpansion,pts=[];
   if(f==='sphere'){
-    const ga=Math.PI*(3-Math.sqrt(5)),tw=this.torsion*0.15,sy=0.65+0.6*this.spread;
+    const ga=Math.PI*(3-Math.sqrt(5)),tw=liveTorsion*0.15,sy=0.65+0.6*liveSpread;
     for(let i=0;i<N;i++){
       const yy=1-(i/((N-1)||1))*2,rad=Math.sqrt(Math.max(0,1-yy*yy)),th=ga*i+t*0.2+yy*tw;
       pts.push([Math.cos(th)*rad*E,yy*E*sy*0.8,Math.sin(th)*rad*E]);
     }
     this._pairs=[1,Math.max(2,(N*0.382)|0),Math.max(3,(N*0.236)|0)];
   }else if(f==='torus'){
-    const R=0.34*this.expansion,r=0.14*this.spread,tw=Math.max(1,this.torsion);
+    const R=0.34*liveExpansion,r=0.14*liveSpread,tw=Math.max(1,liveTorsion);
     for(let i=0;i<N;i++){
       const u=i/N*Math.PI*2+t*0.15,v=u*tw+t*0.1;
       pts.push([(R+r*Math.cos(v))*Math.cos(u),r*Math.sin(v),(R+r*Math.cos(v))*Math.sin(u)]);
@@ -7736,6 +7762,18 @@ const VP_LONG_MS = 420;
 
 function _vpPt(e){ return e.touches && e.touches[0] ? e.touches[0] : e; }
 
+// #225 : retour terrain — l'appui long sur une sphère lance maintenant un
+// nouveau tirage aléatoire ANCRÉ sur la fréquence courante de cette
+// sphère (devient la nouvelle fréquence maître, le reste du jeu est
+// redessiné autour), au lieu d'ouvrir le menu de réglages complet
+// (ancien comportement #165). Les réglages par oscillateur restent
+// accessibles par ailleurs — tap sur l'icône ✦ au centre de la sphère
+// (star.onclick, inchangé) ou bouton ☰ du tiroir Oscillateurs.
+function _vpLongPressDraw(i) {
+  const freq = (i === MASTER_IDX) ? masterFreq : calcPFreq(i);
+  setMasterFreq(Math.max(F_MIN, Math.min(F_MAX, freq)));
+  triggerMagicAuto({ keepMaster: true });
+}
 function _vpStart(i,e){
   if(e.type==='touchstart'){try{e.preventDefault();}catch(x){}}
   _vpLongFired=false;
@@ -7744,11 +7782,7 @@ function _vpStart(i,e){
   _vpTimer=setTimeout(()=>{
     _vpLongFired=true; _vpTimer=null;
     try{navigator.vibrate&&navigator.vibrate(16);}catch(x){}
-    // #165 : appui long = menu oscillateur complet, direct (maître et
-    // satellites suivent exactement le même geste). Le random global reste
-    // accessible par ailleurs (bouton dédié "⚄ Omchaléatoire"), donc rien
-    // n'est perdu.
-    openOscModal(i);
+    _vpLongPressDraw(i);
   },VP_LONG_MS);
 }
 function _vpMove(i,e){
@@ -8188,8 +8222,13 @@ function startAmbiance(mode) {
     triggerMagicAuto();
   } else if (SONO_MODES[mode]) {
     setSonoMode(mode); // sonoModeOn=true + SONO_MODE + saveState
-    triggerMagicAuto();
-    _ambianceTrimToFourOsc(); // #219 : 4 oscillateurs (2 paires) pour un tirage Ambiance
+    // #225 : ambianceTrim passé EN OPTION à triggerMagicAuto (pas un appel
+    // séparé juste après) — le tirage réel tourne dans le callback
+    // asynchrone de _duckAndApply (fondu), un appel immédiat ici tombait
+    // AVANT lui et se faisait écraser à son tour quelques centaines de ms
+    // plus tard (retour terrain : le tirage Ambiance revenait parfois aux
+    // 5 paires habituelles du mode Sonothérapie au lieu de 4).
+    triggerMagicAuto({ ambianceTrim: true });
   }
   if (!flowing) startFlow();
   closePanel();
@@ -8202,19 +8241,27 @@ function _openAmbianceForNewGame() {
   if (_openPanel === 'panAmbiance') return;
   openTab('panAmbiance');
 }
-// Tirage Ambiance volontairement épuré : fondamentale + 1 seule harmonique
-// (4 oscillateurs, 2 paires) au lieu des 5 paires habituelles du mode
-// Sonothérapie (_applySonoMode) — retour terrain explicite. N'affecte que
-// les tirages lancés depuis ce menu ; le mode Sonothérapie utilisé ailleurs
-// (coché manuellement dans Effet Audio) garde ses 5 paires.
+// #225 : retour terrain "chaque nouveau jeu doit commencer avec 4 paires
+// obligatoires" — corrige la densité Ambiance à 4 PAIRES (8 oscillateurs :
+// maître + 2 harmoniques + 1 accompagnement), pas 4 oscillateurs/2 paires
+// comme la toute première version (#219). N'affecte que les tirages
+// lancés depuis ce menu ; le mode Sonothérapie utilisé ailleurs (coché
+// manuellement dans Effet Audio) garde ses 5 paires.
 function _ambianceTrimToFourOsc() {
   if (!SONO_LAST_HARM_IDX.length) return;
-  const keep = SONO_LAST_HARM_IDX[0];
+  const harmIdx = SONO_LAST_HARM_IDX.slice();
+  // Parmi les 2 accompagnements posés par _applySonoMode (seuls satellites
+  // encore actifs hors harmoniques à ce stade), n'en garde qu'UN.
+  let keepAcc = -1;
+  for (let idx = 0; idx < PAIRS.length; idx++) {
+    if (idx === MASTER_IDX || harmIdx.includes(idx)) continue;
+    if (!mutedOscs[PAIRS[idx].pingala.id]) { keepAcc = idx; break; }
+  }
+  const keepSet = [MASTER_IDX, ...harmIdx]; if (keepAcc >= 0) keepSet.push(keepAcc);
   PAIRS.forEach((pair, idx) => {
-    if (idx === MASTER_IDX || idx === keep) return;
+    if (keepSet.includes(idx)) return;
     _sonoMuteForce(idx, true);
   });
-  SONO_LAST_HARM_IDX = [keep];
   if (flowing) {
     PAIRS.forEach((pair, idx) => {
       tuneOsc(pair.pingala.id, calcPFreq(idx));
@@ -9509,6 +9556,13 @@ function triggerMagicAuto(opts) {
   // normal ci-dessus (il vient d'écraser ce que le tirage venait de poser),
   // uniquement si la case est cochée. Ne touche à rien si off.
   if (RAND_OPTS.sonoModeOn) _applySonoMode();
+  // #225 : le tirage lui-même (et _applySonoMode juste au-dessus) tourne
+  // DANS le callback asynchrone de _duckAndApply (fondu avant application,
+  // cf. plus haut) — un appel à _ambianceTrimToFourOsc() passé en option
+  // ICI, au lieu d'un appel séparé juste après triggerMagicAuto() côté
+  // startAmbiance(), est le seul moyen fiable de s'exécuter APRÈS le
+  // tirage réel et non avant (sinon le Sono mode asynchrone l'écrase).
+  if (opts && opts.ambianceTrim) _ambianceTrimToFourOsc();
   // #187 : réarme la Main Invisible sur CHAQUE nouveau jeu (tirage aléatoire,
   // jeu depuis sample — sampleAutoGame() passe par ici — Sonothérapie
   // ci-dessus) : son minuteur repart d'un plage minGap-maxGap fraîche au
