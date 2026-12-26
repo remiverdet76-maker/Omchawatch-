@@ -3450,11 +3450,29 @@ const MIN_FREQ_SPACING_HZ = 36;
 
 // Ratios OmcV — famille 10-11-12 uniquement (les 9/x et 13/x, trop rugueux, sont retirés)
 // Paires miroir : (11/10 ↔ 10/11) · (12/11 ↔ 11/12) · (12/10 ↔ 10/12)
+// #227 : étendu avec un 4e couple "shimmer" serré (13/12, indices 6-7 —
+// retour terrain "enrichir les nuances sans changer la philosophie") et
+// la table harmonique large déjà utilisée par Sono (HARMONIC_RATIOS,
+// indices 8+, chacune + sa réciproque) — nouvelle stratégie "Harmonique
+// élargi" (cf. ratioMode==='harm-large' plus bas), pour que le tirage
+// NORMAL puisse lui aussi sonner de vrais intervalles consonants (quinte,
+// octave...), pas seulement en activant Sono séparément. Les index 0-7
+// restent inchangés (shimmer d'origine), rien ne bouge pour qui ne touche
+// pas à ce réglage.
 const RATIO_OPTS = [
   {r:11/10, l:'11/10'}, {r:10/11, l:'10/11'},   // 0,1
   {r:12/11, l:'12/11'}, {r:11/12, l:'11/12'},   // 2,3
   {r:12/10, l:'12/10'}, {r:10/12, l:'10/12'},   // 4,5
+  {r:13/12, l:'13/12'}, {r:12/13, l:'12/13'},   // 6,7
+  {r:9/8,   l:'9/8'},   {r:8/9,   l:'8/9'},     // 8,9   — 2nde Maj.
+  {r:5/4,   l:'5/4'},   {r:4/5,   l:'4/5'},     // 10,11 — 3ce Maj.
+  {r:4/3,   l:'4/3'},   {r:3/4,   l:'3/4'},     // 12,13 — 4te juste
+  {r:3/2,   l:'3/2'},   {r:2/3,   l:'2/3'},     // 14,15 — 5te juste
+  {r:5/3,   l:'5/3'},   {r:3/5,   l:'3/5'},     // 16,17 — 6te Maj.
+  {r:16/9,  l:'16/9'},  {r:9/16,  l:'9/16'},    // 18,19 — 7me min.
+  {r:2,     l:'2'},     {r:1/2,   l:'1/2'},     // 20,21 — Octave
 ];
+const RATIO_OPTS_WIDE_START = 8; // premier index de la table harmonique large
 
 // #35 : Δ resserré en bande Delta profonde — bien avant, la plage large
 // (0,1-36 Hz, jusqu'en Gamma) laissait le battement binaural lui-même
@@ -4790,7 +4808,15 @@ function cycleOscWave(id) {
 }
 
 function setOscFilter(id, cutoff, res) {
-  const cur = OSC_FILTER[id] || { cutoff: 20000, res: 0 };
+  // #235 : hp:20 ajouté au repli — sans lui, une paire dont c'était le
+  // tout premier appel filtre créait une entrée OSC_FILTER SANS .hp (celui
+  // de _setOscFilterMode plus bas l'avait déjà, cf. son commentaire #61,
+  // mais pas celui-ci) ; setOscHPF() plus tard recevait alors `undefined`
+  // → "non-finite" sur l'AudioParam. Trouvé en testant les nouvelles
+  // variations de densité Sono (#229) qui exercent ce chemin bien plus
+  // souvent qu'avant (plus de combinaisons de paires jamais encore actives
+  // dans une session).
+  const cur = OSC_FILTER[id] || { cutoff: 20000, res: 0, hp: 20 };
   if (cutoff !== null && cutoff !== undefined) cur.cutoff = Math.max(20, Math.min(20000, parseFloat(cutoff)));
   if (res    !== null && res    !== undefined) cur.res    = Math.max(0,  Math.min(18,    parseFloat(res)));
   OSC_FILTER[id] = cur;
@@ -5218,7 +5244,7 @@ async function stopFlow() {
     _clearAllPairComp();
     clearInterval(_breathAnchorTimer); _breathAnchorTimer = null; // #9 (roadmap)
     clearInterval(_audioWatchdogTimer); _audioWatchdogTimer = null; // #33 (perf)
-    clearInterval(_organicEvoTimer); _organicEvoTimer = null; // #84
+    clearTimeout(_organicEvoTimer); _organicEvoTimer = null; // #84/#232 : setTimeout auto-réarmé, pas setInterval
     clearTimeout(_ihPickTimer); _ihPickTimer = null; // main invisible
     Object.keys(_ihHeldBy).forEach(k => { clearTimeout(_ihHeldBy[k]); delete _ihHeldBy[k]; });
     _stopSubDrone(); // #16 (roadmap)
@@ -5655,13 +5681,20 @@ function setBreathAnchor(v) {
 // tous deux retirés/restaurés à la fin de la transition, aucune trace
 // laissée) accompagne la fenêtre pour que le changement se sente comme
 // un souffle plutôt qu'un silence sec suivi d'une réapparition.
-const ORGANIC_EVO_STATE = { on: true, intervalSec: 45 };
+// #232 : intervalSec (45s) servait de référence à un setInterval FIXE —
+// le rythme du changement devenait lui-même prévisible à l'oreille.
+// intervalMinSec/MaxSec (30-90s, centrés sur l'ancien 45s) : un délai
+// aléatoire est maintenant retiré à CHAQUE cycle (setTimeout qui se
+// réarme, pas un setInterval figé) — jamais deux fois le même tempo.
+const ORGANIC_EVO_STATE = { on: true, intervalSec: 45, intervalMinSec: 30, intervalMaxSec: 90 };
 let _organicEvoTimer = null;
 const _organicEvoBusy = {}; // pairIdx → true tant qu'une transition est en cours (jamais 2 sur la même paire)
 function _armOrganicEvolution() {
-  clearInterval(_organicEvoTimer); _organicEvoTimer = null;
+  clearTimeout(_organicEvoTimer); clearInterval(_organicEvoTimer); _organicEvoTimer = null;
   if (!ORGANIC_EVO_STATE.on || !flowing) return;
-  _organicEvoTimer = setInterval(_organicEvoTick, ORGANIC_EVO_STATE.intervalSec * 1000);
+  const lo = ORGANIC_EVO_STATE.intervalMinSec, hi = Math.max(lo, ORGANIC_EVO_STATE.intervalMaxSec);
+  const delayS = lo + Math.random() * (hi - lo);
+  _organicEvoTimer = setTimeout(() => { _organicEvoTick(); _armOrganicEvolution(); }, delayS * 1000);
 }
 function _organicEvoTick() {
   if (!flowing) return;
@@ -8129,10 +8162,16 @@ function toggleLock(i) {
 // battement est en pratique imperceptible. Réparties maintenant sur des
 // tiers bien distincts de la bande — bas / centre / haut — pour une
 // différence de rythme de battement enfin audible.
+// #231 : 4e caractère "Thêta" — les 3 premiers restent tous dans la bande
+// Delta (0,8-1,2Hz), seule la vitesse changeait, jamais le type d'onde.
+// Thêta (4-8Hz) est une bande neuro différente, associée méditation/
+// relâchement (cf. waveState()) — vraie variation de registre, pas
+// seulement de tempo à l'intérieur du même registre.
 const DELTA_CHARACTER = {
   apaise:    { label: 'Apaisé',    deltas: [0.80, 0.84, 0.88, 0.92] },
   equilibre: { label: 'Équilibré', deltas: [0.94, 0.98, 1.02, 1.06] },
   immersif:  { label: 'Immersif',  deltas: [1.08, 1.13, 1.17, 1.20] },
+  theta:     { label: 'Thêta',     deltas: [4.5, 5.2, 6.0, 6.8] },
 };
 let DELTA_CHARACTER_MODE = 'equilibre';
 function setDeltaCharacter(mode) {
@@ -8222,6 +8261,16 @@ function startAmbiance(mode) {
     triggerMagicAuto();
   } else if (SONO_MODES[mode]) {
     setSonoMode(mode); // sonoModeOn=true + SONO_MODE + saveState
+    // #234 : Caractère du battement assorti à la bande choisie — jusqu'ici
+    // aucun lien entre la fréquence (Contraction/Expansion) et le rythme
+    // binaural qui l'accompagne. Graves/ancrage → Apaisé ; clarté/présence
+    // → Thêta (#231, bande méditative) ; éveil/énergie → Immersif (le plus
+    // rapide des 3 restés en Delta).
+    const AMBIANCE_CHARACTER = {
+      contraction_charmante: 'apaise', contraction_douce: 'apaise',
+      expansion_douce: 'theta', expansion_charmante: 'immersif',
+    };
+    if (AMBIANCE_CHARACTER[mode]) setDeltaCharacter(AMBIANCE_CHARACTER[mode]);
     // #225 : ambianceTrim passé EN OPTION à triggerMagicAuto (pas un appel
     // séparé juste après) — le tirage réel tourne dans le callback
     // asynchrone de _duckAndApply (fondu), un appel immédiat ici tombait
@@ -8250,13 +8299,17 @@ function _openAmbianceForNewGame() {
 function _ambianceTrimToFourOsc() {
   if (!SONO_LAST_HARM_IDX.length) return;
   const harmIdx = SONO_LAST_HARM_IDX.slice();
-  // Parmi les 2 accompagnements posés par _applySonoMode (seuls satellites
-  // encore actifs hors harmoniques à ce stade), n'en garde qu'UN.
-  let keepAcc = -1;
+  // Parmi les accompagnements posés par _applySonoMode (seuls satellites
+  // encore actifs hors harmoniques à ce stade — 1 à 3 depuis #229), n'en
+  // garde qu'UN. #233 : tiré AU HASARD parmi tous les candidats actifs
+  // (au lieu du premier trouvé par ordre d'index, toujours le même biais)
+  // — varie davantage le résultat d'un lancement Ambiance à l'autre.
+  const accCandidates = [];
   for (let idx = 0; idx < PAIRS.length; idx++) {
     if (idx === MASTER_IDX || harmIdx.includes(idx)) continue;
-    if (!mutedOscs[PAIRS[idx].pingala.id]) { keepAcc = idx; break; }
+    if (!mutedOscs[PAIRS[idx].pingala.id]) accCandidates.push(idx);
   }
+  const keepAcc = accCandidates.length ? accCandidates[Math.floor(Math.random() * accCandidates.length)] : -1;
   const keepSet = [MASTER_IDX, ...harmIdx]; if (keepAcc >= 0) keepSet.push(keepAcc);
   PAIRS.forEach((pair, idx) => {
     if (keepSet.includes(idx)) return;
@@ -8304,21 +8357,35 @@ function _applySonoMode() {
   if (!masterLocked) setMasterFreq(_sonoSnapFreq(mode.lo, mode.hi));
   const m = masterFreq;
 
-  // 2 harmoniques (triplet) + 2 accompagnements, tirés parmi les paires
-  // satellites non verrouillées ; le reste (2 des 6) reste coupé.
+  // 2 harmoniques (triplet) + accompagnements, tirés parmi les paires
+  // satellites non verrouillées ; le reste coupé.
+  // #229 : nombre de paires coupées variable (1 à 3, au lieu de 2 fixe à
+  // chaque tirage) — diversité texturale d'un tirage à l'autre.
   const pool = [];
   for (let i = 0; i < 6; i++) if (!(typeof isLocked === 'function' && isLocked(i))) pool.push(i);
   const shuffled = _shuffle(pool.slice());
+  const mutedCount = 1 + Math.floor(Math.random() * 3); // 1, 2 ou 3
+  const accCount = Math.max(0, pool.length - 2 - mutedCount);
   const harmIdx = shuffled.slice(0, 2);
-  const accIdx  = shuffled.slice(2, 4);
-  const restIdx = pool.filter(i => !harmIdx.includes(i) && !accIdx.includes(i));
+  const accIdx  = shuffled.slice(2, 2 + accCount);
+  const restIdx = shuffled.slice(2 + accCount);
   // #187 : mémorise les 2 harmoniques du triplet — lus par la Main
   // Invisible (cf. plus bas) pour ne JAMAIS les couper tant que ce mode
-  // est actif, seuls les 2 accompagnements restent "manipulables" par elle.
+  // est actif, seuls les accompagnements restent "manipulables" par elle.
   SONO_LAST_HARM_IDX = harmIdx.slice();
 
+  // #230 : doublage occasionnel de la fondamentale (20% des tirages) —
+  // jusqu'ici l'unisson était systématiquement exclu des 2 harmoniques,
+  // un effet de masse/chœur (3e voix à l'unisson du maître) n'était donc
+  // jamais possible.
   const nonUnity = HARMONIC_RATIOS.filter(r => r !== 1);
-  const harmRatios = _shuffle(nonUnity.slice()).slice(0, 2);
+  let harmRatios;
+  if (Math.random() < 0.2) {
+    const other = _shuffle(nonUnity.slice())[0];
+    harmRatios = Math.random() < 0.5 ? [1, other] : [other, 1];
+  } else {
+    harmRatios = _shuffle(nonUnity.slice()).slice(0, 2);
+  }
   const gentleDelta = DELTA_CHARACTER.apaise.deltas[Math.floor(Math.random() * DELTA_CHARACTER.apaise.deltas.length)];
 
   // Maître : cœur du triplet, présence pleine.
@@ -8341,16 +8408,20 @@ function _applySonoMode() {
     _sonoMuteForce(idx, false);
   });
 
-  // 2 accompagnements : ratios OmcV "shimmer" déjà existants, présence
-  // délibérément en retrait (-45%) pour que le triplet reste ce qu'on
-  // entend en premier.
+  // 2 accompagnements : ratios OmcV "shimmer" déjà existants (table étroite
+  // d'origine, jamais la table harmonique large — #227), présence en
+  // retrait pour que le triplet reste ce qu'on entend en premier.
+  // #228 : présence variable (40% à 60% du volume normal, tirée à chaque
+  // fois) au lieu d'un -45% fixe systématique — l'équilibre maître/
+  // accompagnement n'est plus jamais identique d'un tirage à l'autre.
+  const accPresence = 0.40 + Math.random() * 0.20;
   accIdx.forEach((idx, k) => {
     const pair = PAIRS[idx];
-    const ri = Math.floor(Math.random() * RATIO_OPTS.length);
+    const ri = Math.floor(Math.random() * RATIO_OPTS_WIDE_START);
     pair.pingala.ri = ri; pair.pingala.n = 1.0;
     pair.ida.delta = gentleDelta; pair.ida.polarity = k === 0 ? 1 : -1;
     const pf = Math.max(F_MIN, Math.min(F_MAX, m * RATIO_OPTS[ri].r));
-    const v = Math.min(0.4, isosonicVol(pf, 0.10) * 0.55);
+    const v = Math.min(0.4, isosonicVol(pf, 0.10) * accPresence);
     pair.pingala.vol = v; pair.ida.vol = v;
     _sonoMuteForce(idx, false);
   });
@@ -9015,7 +9086,7 @@ function _drawFundamental(min, max) {
 }
 
 // 3 duos-miroir OmcV (ratios réciproques) — leur position change à chaque tirage
-const RATIO_DUOS = [[0, 1], [2, 3], [4, 5]];
+const RATIO_DUOS = [[0, 1], [2, 3], [4, 5], [6, 7]]; // #227 : 4e duo (13/12↔12/13)
 // Formes d'onde tirées au hasard par paire — FM Sinus réservé au réglage manuel
 const WAVE_POOL = ['sine', 'sine2', 'defsin'];
 // #33 (perf) : en qualité "Légère", le tirage aléatoire ne pioche plus que
@@ -9234,22 +9305,34 @@ function triggerMagicAuto(opts) {
       // Homogène : UN SEUL ratio tiré, appliqué à toutes les paires — seul
       // le registre (n, aeratedN) varie encore d'une paire à l'autre, donc
       // le jeu reste spatialement/harmoniquement riche sans changer de
-      // "couleur" d'intervalle en cours de route.
-      const sameRi = Math.floor(Math.random() * RATIO_OPTS.length);
+      // "couleur" d'intervalle en cours de route. Table étroite d'origine
+      // uniquement (#227) — la table harmonique large a sa propre stratégie
+      // dédiée ci-dessous ("Harmonique élargi"), ne change rien ici.
+      const sameRi = Math.floor(Math.random() * RATIO_OPTS_WIDE_START);
       for (let k = 0; k < 6; k++) riBySlot[k] = sameRi;
     } else if (RAND_OPTS.ratioMode === 'harm-asc' || RAND_OPTS.ratioMode === 'harm-desc') {
       // Harmonique croissant/décroissant : suite FIXE triée par valeur de
       // ratio (pas mélangée) — même ordre logique à chaque tirage, seuls
-      // la fondamentale/le registre bougent encore.
-      const order = RATIO_OPTS.map((o, oi) => oi).sort((a, b) => RATIO_OPTS[a].r - RATIO_OPTS[b].r);
+      // la fondamentale/le registre bougent encore. Table étroite uniquement.
+      const idxs = Array.from({length: RATIO_OPTS_WIDE_START}, (_, oi) => oi);
+      const order = idxs.sort((a, b) => RATIO_OPTS[a].r - RATIO_OPTS[b].r);
       const seq = RAND_OPTS.ratioMode === 'harm-desc' ? order.slice().reverse() : order;
       for (let k = 0; k < 6; k++) riBySlot[k] = seq[k % seq.length];
+    } else if (RAND_OPTS.ratioMode === 'harm-large') {
+      // #227 : 5e stratégie — pioche dans la table harmonique LARGE (quinte,
+      // octave, tierces... déjà utilisée par Sono) au lieu du pool "shimmer"
+      // étroit, pour que le tirage NORMAL sonne aussi de vrais intervalles
+      // consonants, pas seulement en activant Sonothérapie séparément.
+      const wideCount = RATIO_OPTS.length - RATIO_OPTS_WIDE_START;
+      for (let k = 0; k < 6; k++) riBySlot[k] = RATIO_OPTS_WIDE_START + Math.floor(Math.random() * wideCount);
     } else {
-      // Hétérogène (défaut) : les 3 duos-miroir changent de place à chaque
-      // tirage — (11/10↔10/11) · (12/11↔11/12) · (12/10↔10/12) restent des
-      // couples réciproques (consonance OmcV garantie) mais leur position et
-      // leur sens varient — plus de mapping figé paire→ratio.
-      const duoOrder = _shuffle(RATIO_DUOS);
+      // Hétérogène (défaut) : les 4 duos-miroir changent de place à chaque
+      // tirage — (11/10↔10/11) · (12/11↔11/12) · (12/10↔10/12) · (13/12↔12/13,
+      // #227) restent des couples réciproques (consonance OmcV garantie)
+      // mais leur position et leur sens varient, et seuls 3 des 4 duos sont
+      // tirés à chaque fois (6 créneaux à remplir) — encore plus de variété
+      // qu'avant (3 duos fixes systématiquement utilisés).
+      const duoOrder = _shuffle(RATIO_DUOS).slice(0, 3);
       duoOrder.forEach((duo, g) => {
         const ordered = Math.random() < 0.5 ? duo : [duo[1], duo[0]];
         riBySlot[g * 2]     = ordered[0];
@@ -10296,6 +10379,7 @@ function buildMasterFXHTML() {
             <option value="homogene">Ratio homogène</option>
             <option value="harm-asc">Ratio harmonique croissant</option>
             <option value="harm-desc">Ratio harmonique décroissant</option>
+            <option value="harm-large">Harmonique élargi (quinte, octave…)</option>
           </select>
           <label class="fx-toggle" title="Le ratio s'applique au tirage"><input type="checkbox" id="ck-ratio-on" checked onchange="setRatioOn(this.checked)"><span class="fx-tog-track"></span></label>
         </div>
@@ -10307,6 +10391,7 @@ function buildMasterFXHTML() {
             <option value="apaise">☾ Apaisé</option>
             <option value="equilibre" selected>⚖ Équilibré</option>
             <option value="immersif">✺ Immersif</option>
+            <option value="theta">◉ Thêta</option>
           </select>
           <label class="fx-toggle" title="Le caractère du battement s'applique au tirage"><input type="checkbox" id="ck-character-on" checked onchange="setCharacterOn(this.checked)"><span class="fx-tog-track"></span></label>
         </div>
